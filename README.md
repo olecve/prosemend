@@ -72,8 +72,9 @@ Choose one and press Enter to download it into `models/`. The picker shows progr
 download, and choosing it again resumes it. A dropped or stalled connection resumes by itself. When it is done, the
 cursor is on the new model: press Enter to start it. The header turns to `● ready` when the model has loaded.
 
-Any other GGUF model works too: put the file in `models/` and press `r`. For a model that needs a Hugging Face
-login, set `HF_TOKEN`.
+For any other GGUF model, choose **Paste a link…** and paste a Hugging Face file page
+(`…/blob/main/model.gguf`) or a direct link to a `.gguf` file; the file keeps the name the server gives it. Or put
+the file in `models/` yourself and press `r`. For a model that needs a Hugging Face login, set `HF_TOKEN`.
 
 ### Ready-to-run zip
 

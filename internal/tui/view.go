@@ -42,6 +42,8 @@ func (m model) pickerView() string {
 		}
 		var extra string
 		switch {
+		case it.link:
+			extra = dimStyle.Render("  a Hugging Face file page or a direct .gguf link")
 		case it.cat != nil:
 			extra = dimStyle.Render("  " + humanSize(it.size) + "  " + it.cat.Note)
 			if it.partial {
@@ -54,7 +56,7 @@ func (m model) pickerView() string {
 			}
 		}
 		label := it.label()
-		if it.cat != nil {
+		if it.cat != nil || it.link {
 			label = "↓ " + label
 		}
 		line := "  " + label + extra
@@ -94,7 +96,10 @@ func (m model) pickerView() string {
 	if m.pickerErr != "" {
 		b = append(b, "", cut(errStyle.Render(m.pickerErr), w))
 	}
-	if m.dl != nil {
+	if m.linking {
+		b = append(b, m.linkLine(), dimStyle.Render("  A Hugging Face file page (…/blob/main/x.gguf) or a direct link to a .gguf file."),
+			"", keyBar(w, "enter", "download", "ctrl+u", "clear", "esc", "cancel"))
+	} else if m.dl != nil {
 		b = append(b, "", keyBar(w, "↑↓", "move", "enter", "start", "x", "stop download", "q", "quit"))
 	} else if m.opt.Download != nil {
 		b = append(b, "", keyBar(w, "↑↓", "move", "enter", "start or download", "r", "rescan", "q", "quit"))
@@ -180,6 +185,17 @@ func (m model) dashboardView() string {
 		all = all[:max(min(len(all), m.height-len(bottom)), 0)]
 	}
 	return strings.Join(append(all, bottom...), "\n")
+}
+
+// linkLine shows the paste-a-link box on one line, with the end of a long
+// link visible.
+func (m model) linkLine() string {
+	prefix := boldStyle.Render("link> ")
+	text := string(m.linkText)
+	if avail := m.width - ansi.StringWidth(prefix) - 1; m.width > 0 && ansi.StringWidth(text) > avail {
+		text = ansi.TruncateLeft(text, ansi.StringWidth(text)-avail+1, "…")
+	}
+	return cut(prefix+text+cursorStyle.Render("█"), m.width)
 }
 
 // inputLine shows the try-it box on one line: line breaks as ⏎, and the

@@ -78,6 +78,7 @@ and the downloader is already tested for resuming, retries and stalls.
 ## More Information
 
 * `internal/download/download.go`, `internal/tui/catalog.go`, `internal/tui/app.go` (`startDownload`)
-* `dreambridge` also downloads from pasted links and Civitai; proofbridge leaves that out for now.
+* A "Paste a link…" row was added the same day, as in `dreambridge`: it downloads a Hugging Face file page or a
+  direct `.gguf` link through the same downloader. Civitai links are left out.
 * Revisit when real use settles on one default model (the catalog could shrink to it), or when users want models
   outside the catalog often enough to add a "paste a link" row like `dreambridge`'s.

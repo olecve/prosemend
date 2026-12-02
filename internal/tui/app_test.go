@@ -396,7 +396,7 @@ func TestPickerOffersCatalogDownloads(t *testing.T) {
 
 	// Without a download function there is no Download list.
 	m = newTestModel(&fakeBackend{}, nil)
-	if s := screenText(m); strings.Contains(s, "↓ "+Catalog[0].Name) || strings.Contains(s, "download") || !strings.Contains(s, "No models yet. Put a .gguf file") {
+	if s := screenText(m); strings.Contains(s, "↓ "+Catalog[0].Name) || strings.Contains(s, "download") || strings.Contains(s, "Paste a link") || !strings.Contains(s, "No models yet. Put a .gguf file") {
 		t.Errorf("download rows without a downloader:\n%s", s)
 	}
 }
@@ -529,5 +529,60 @@ func TestSpeedMeterIgnoresResumedBytesAndFallsWhenStalled(t *testing.T) {
 	rate, _ = s.rate(t0.Add(10 * time.Second))
 	if rate > 3<<20 {
 		t.Fatalf("rate %.0f B/s after a stall, want it falling", rate)
+	}
+}
+
+func TestDownloadFromPastedLink(t *testing.T) {
+	f := fileBackend(t)
+	var gotURL, gotFile string
+	fetch := func(_ context.Context, rawURL, fileName string, progress func(int64, int64)) (string, error) {
+		gotURL, gotFile = rawURL, fileName
+		path := filepath.Join(f.dir, "my-model.gguf") // the name the server gives
+		return path, os.WriteFile(path, []byte("gguf"), 0o644)
+	}
+	m := newDownloadModel(f, fetch)
+	for m.items[m.cursor].link == false {
+		m = send(m, key("down"))
+	}
+	m = send(m, key("enter"))
+	if !m.linking || !strings.Contains(screenText(m), "link> ") {
+		t.Fatalf("link box not open:\n%s", screenText(m))
+	}
+	// q and x are text in the box, not quit or stop.
+	m = send(m, tea.PasteMsg{Content: "https://huggingface.co/org/repo/blob/main/my-model.gguf"})
+	next, cmd := m.Update(key("enter"))
+	m = runDownload(t, next.(model), cmd)
+	if gotURL != "https://huggingface.co/org/repo/resolve/main/my-model.gguf" || gotFile != "" {
+		t.Errorf("fetched %q as %q; want the resolve link and the server's name", gotURL, gotFile)
+	}
+	if it := m.items[m.cursor]; filepath.Base(it.choice.Model) != "my-model.gguf" {
+		t.Errorf("cursor on %+v, want the new model", it)
+	}
+}
+
+func TestPastedLinkErrors(t *testing.T) {
+	f := fileBackend(t)
+	called := false
+	m := newDownloadModel(f, func(context.Context, string, string, func(int64, int64)) (string, error) {
+		called = true
+		return "", nil
+	})
+	for m.items[m.cursor].link == false {
+		m = send(m, key("down"))
+	}
+	m = send(m, key("enter"))
+	for _, r := range "not a link" {
+		m = send(m, key(string(r)))
+	}
+	m = send(m, key("enter"))
+	if m.linking || called || !strings.Contains(screenText(m), "not a web link") {
+		t.Errorf("bad link: linking %v, fetched %v\n%s", m.linking, called, screenText(m))
+	}
+	// esc closes the box without quitting or downloading.
+	m = send(m, key("enter"), key("q"))
+	next, cmd := m.Update(key("esc"))
+	m = next.(model)
+	if cmd != nil || m.linking || called {
+		t.Errorf("esc in the link box: cmd %v, linking %v, fetched %v", cmd != nil, m.linking, called)
 	}
 }

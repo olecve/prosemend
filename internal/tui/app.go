@@ -6,7 +6,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -48,12 +50,13 @@ const (
 )
 
 // item is one row of the model picker: a model file, a catalog model to
-// download (cat set), or the fake engine.
+// download (cat set), the paste-a-link row (link set), or the fake engine.
 type item struct {
 	choice  Choice
 	size    int64
 	cat     *CatalogModel
 	partial bool // cat: a stopped download can resume
+	link    bool
 }
 
 // download is the running download.
@@ -78,6 +81,8 @@ type model struct {
 	pickerErr string // the last Start error
 	starting  bool   // a Start from the picker is running
 	dl        *download
+	linking   bool // the paste-a-link box is open
+	linkText  []rune
 	note      string // the last download's outcome
 	noteErr   bool
 
@@ -149,6 +154,7 @@ func (m *model) rescan(selectPath string) {
 			_, err := os.Stat(filepath.Join(dir, c.File+".part"))
 			m.items = append(m.items, item{cat: c, size: c.Size, partial: err == nil})
 		}
+		m.items = append(m.items, item{link: true})
 	}
 	m.items = append(m.items, item{choice: Choice{Fake: true}})
 	m.llamaErr = ""
@@ -202,6 +208,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.rescan(msg.path)
 		}
 	case tea.PasteMsg:
+		if m.linking {
+			m.linkText = append(m.linkText, []rune(msg.Content)...)
+		}
 		if m.inputMode != "" {
 			m.input = append(m.input, []rune(msg.Content)...)
 		}
@@ -211,6 +220,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.inputMode != "" {
 			return m.inputKey(msg)
+		}
+		if m.linking {
+			return m.linkKey(msg)
 		}
 		if m.screen == screenPicker {
 			return m.pickerKey(msg)
@@ -267,12 +279,16 @@ func (m model) pickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		it := m.items[m.cursor]
-		if it.cat != nil {
+		if it.cat != nil || it.link {
 			if m.dl != nil {
 				m.note, m.noteErr = "One download at a time: wait, or press x to stop it.", true
 				return m, nil
 			}
-			return m.startDownload(*it.cat)
+			if it.link {
+				m.linking, m.linkText, m.note = true, nil, ""
+				return m, nil
+			}
+			return m.startDownload(it.cat.URL, it.cat.File, it.cat.Name)
 		}
 		if !it.choice.Fake && m.llamaErr != "" {
 			m.pickerErr = m.llamaErr
@@ -336,17 +352,50 @@ func (m model) inputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// startDownload downloads c in the background. Progress, status and the
-// result come back through the download's channel.
-func (m model) startDownload(c CatalogModel) (tea.Model, tea.Cmd) {
+// linkKey handles the paste-a-link box. Enter downloads the link; the file
+// name comes from the server.
+func (m model) linkKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc":
+		m.linking, m.linkText = false, nil
+	case "enter":
+		text := strings.TrimSpace(string(m.linkText))
+		m.linking, m.linkText = false, nil
+		if text == "" {
+			return m, nil
+		}
+		u, err := dl.Normalize(text)
+		if err != nil {
+			m.note, m.noteErr = err.Error(), true
+			return m, nil
+		}
+		return m.startDownload(u, "", path.Base(u))
+	case "backspace":
+		if len(m.linkText) > 0 {
+			m.linkText = m.linkText[:len(m.linkText)-1]
+		}
+	case "ctrl+u":
+		m.linkText = nil
+	default:
+		if msg.Text != "" && msg.Mod&(tea.ModCtrl|tea.ModAlt) == 0 {
+			m.linkText = append(m.linkText, []rune(msg.Text)...)
+		}
+	}
+	return m, nil
+}
+
+// startDownload downloads rawURL in the background, as fileName (or the
+// server's name when empty). Progress, status and the result come back
+// through the download's channel. total is -1 until the server says.
+func (m model) startDownload(rawURL, fileName, name string) (tea.Model, tea.Cmd) {
 	ctx, cancel := context.WithCancel(context.Background())
 	events := make(chan tea.Msg, 16)
-	m.dl = &download{name: c.Name, total: c.Size, cancel: cancel, events: events}
+	m.dl = &download{name: name, total: -1, cancel: cancel, events: events}
 	m.note = ""
 	ctx = dl.WithStatus(ctx, func(s string) { events <- dlStatusMsg{s} })
 	fetch := m.opt.Download
 	go func() {
-		path, err := fetch(ctx, c.URL, c.File, func(done, total int64) {
+		path, err := fetch(ctx, rawURL, fileName, func(done, total int64) {
 			select {
 			case events <- dlProgressMsg{done, total}:
 			default: // the UI is behind; the next update carries the new numbers
@@ -362,6 +411,9 @@ func (m model) startDownload(c CatalogModel) (tea.Model, tea.Cmd) {
 }
 
 func (it item) label() string {
+	if it.link {
+		return "Paste a link…"
+	}
 	if it.cat != nil {
 		return it.cat.Name
 	}
