@@ -26,10 +26,11 @@ make package   # dist/packages/*.zip: proofbridge + llama-server (needs make lla
 | `internal/server` | The HTTP API: `/fix`, `/polish`, `/health`, the fix rewrite guard, `Event`s for the TUI |
 | `internal/client` | Calls a running server |
 | `internal/engine` | `Engine` interface, `Fake`, `Llama` (llama-server's `/v1/chat/completions`), `Switch`, prompts |
+| `internal/download` | Model downloads, ported from `dreambridge`: resume via `.part` files, retries, stall timeout, `HF_TOKEN` |
 | `internal/llama` | Finds, starts and stops `llama-server`; keeps its output tail |
 | `internal/textdiff` | Word diff and `ChangeRatio` (typo fixes do not count as rewrites) |
 | `scripts/` | `build-llamacpp-macos.sh` (static Metal build of `llama-server`), `package.sh` (macOS arm64 zip) |
-| `internal/tui` | Bubble Tea UI: model picker and dashboard; `State` collects events, logs and status |
+| `internal/tui` | Bubble Tea UI: model picker (download catalog in `catalog.go`) and dashboard; `State` collects events, logs and status |
 
 ## Rules
 
@@ -38,7 +39,10 @@ make package   # dist/packages/*.zip: proofbridge + llama-server (needs make lla
 - **Privacy:** listen on `127.0.0.1` only. Never log the texts people correct; only the TUI shows them, from memory.
 - **Never lose text:** the `fix`/`polish` client prints the input unchanged on any failure. `fix` keeps the input
   when the answer rewrites too much (ADR 0004).
-- **No downloads:** proofbridge makes no outgoing network requests (ADR 0005).
+- **Network:** the only outgoing requests are model downloads the user starts in the picker (ADR 0007). The
+  texts people correct never leave the machine.
+- **Catalog entries** in `internal/tui/catalog.go` must be public, ungated GGUF files that `llama-server` loads.
+  Check the URL and exact size with `curl -sIL` before adding one.
 - **Tests:** every package has tests; HTTP behavior through `httptest`; llama-server through a mock server or the
   test binary acting as a fake server. Keep tests model-free. Test the UI by calling `Update` with messages and
   checking `View().Content`.

@@ -52,19 +52,28 @@ proofbridge looks for `llama-server` in this order: `-llama-server <path>`, `thi
 `llamacpp/` next to the `proofbridge` binary (the release zip), next to the binary, then `PATH` (so
 `brew install llama.cpp` also works).
 
-### 2. Get a model
-
-Put a small instruction-tuned GGUF model in `models/`. Suggested: Gemma 3 4B instruct, Q4_K_M (about 2.5 GB).
-proofbridge does not download models ([ADR 0005](docs/adr/0005-bring-your-own-model.md)).
-
-### 3. Run
+### 2. Run and get a model
 
 ```sh
 make build
 ./dist/proofbridge
 ```
 
-Pick the model. The header turns to `● ready` when the model has loaded.
+The picker lists the models in `models/`, and under **Download** a few checked models that are not there yet
+([ADR 0007](docs/adr/0007-download-catalog-models-from-the-picker.md)):
+
+| Model | Size | |
+|---|---|---|
+| Gemma 3 4B instruct, Q4_K_M | 2.32 GB | suggested default |
+| Llama 3.2 3B instruct, Q4_K_M | 1.88 GB | a little smaller, to compare |
+| Gemma 3 1B instruct, Q4_K_M | 769 MB | smallest and fastest, for a quick test |
+
+Choose one and press Enter to download it into `models/`. The picker shows progress and speed. `x` stops a
+download, and choosing it again resumes it. A dropped or stalled connection resumes by itself. When it is done, the
+cursor is on the new model: press Enter to start it. The header turns to `● ready` when the model has loaded.
+
+Any other GGUF model works too: put the file in `models/` and press `r`. For a model that needs a Hugging Face
+login, set `HF_TOKEN`.
 
 ### Ready-to-run zip
 
