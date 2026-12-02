@@ -67,6 +67,11 @@ func TestChangeRatio(t *testing.T) {
 	if r := ChangeRatio("teh cat", "the cat"); r > 0.15 {
 		t.Errorf("short text with one typo: ratio %v, want small", r)
 	}
+	long := strings.Repeat("This is one sentence of a long text. ", 60)
+	half := strings.Repeat("This is one sentence of a long text. ", 30)
+	if r := ChangeRatio(long, half); r < 0.45 {
+		t.Errorf("answer that drops half of the text: ratio %v, want about 0.5", r)
+	}
 	rewrite := ChangeRatio("I went to store yesterday and bought new phone for my sister.",
 		"Yesterday my sibling received a brand new mobile device as a gift from me.")
 	if rewrite < 0.6 {
@@ -82,6 +87,7 @@ func TestSimilar(t *testing.T) {
 		{"teh", "the", true}, {"i", "I", true}, {"recieve", "receive", true},
 		{"definately", "definitely", true}, {"buyed", "bought", false},
 		{"cat", "dog", false}, {"a", "the", false},
+		{"not", "now", false}, {"in", "on", false}, {"it", "at", false}, {"ot", "to", true},
 	} {
 		if got := similar(c.a, c.b); got != c.want {
 			t.Errorf("similar(%q, %q) = %v", c.a, c.b, got)

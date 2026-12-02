@@ -70,4 +70,9 @@ prompt, while `polish` keeps rewrites available on purpose.
   rejected `i will recieve teh parcel` → `I will receive the parcel` as 38% changed (3 of 5 words replaced, counted
   as 6 changes out of 2 × 8). Now a word replaced by a similar spelling (same word ignoring case, or an edit
   distance with letter swaps of at most a third of its length) does not count, and that sentence scores 0.
+* A code review on 2026-12-02 found two gaps in the guard, and both are fixed. First, an answer that dropped half
+  of the text scored only 0.25, because a removed word counted once; a removed word now counts twice, like a
+  replaced one. Second, short words one letter apart (`not` and `now`) counted as typo fixes; words under 4 letters
+  now count as typo fixes only for a case change or swapped neighbor letters (`teh`). Separately, the llama
+  engine now rejects an answer that llama-server cut off (`finish_reason: length`) or that is empty, in both modes.
 * Revisit when real use shows correct fixes being rejected, or rewrites getting through, at the 30% threshold.

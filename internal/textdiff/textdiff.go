@@ -128,10 +128,11 @@ func countWords(s string) int { return len(wordRE.FindAllStringIndex(s, -1)) }
 const minWords = 8
 
 // ChangeRatio is how much of a was rewritten on the way to b: 0 for no
-// change, about 1 for a full rewrite. An added or removed word counts as
-// one change, a replaced word as two. A word replaced by a similar spelling
-// ("teh" to "the", "i" to "I") is a typo fix, not a rewrite, and does not
-// count.
+// change, about 1 for a full rewrite. An added word counts as one change; a
+// removed or replaced word counts as two, so an answer that drops half of
+// the text scores as high as one that rewrites half of it. A word replaced
+// by a similar spelling ("teh" to "the", "i" to "I") is a typo fix, not a
+// rewrite, and does not count.
 func ChangeRatio(a, b string) float64 {
 	chunks := Words(a, b)
 	changes := 0
@@ -141,7 +142,9 @@ func ChangeRatio(a, b string) float64 {
 		case c.Op == Delete && i+1 < len(chunks) && chunks[i+1].Op == Insert:
 			changes += pairChanges(c.Text, chunks[i+1].Text)
 			i++
-		case c.Op != Equal:
+		case c.Op == Delete:
+			changes += 2 * countWords(c.Text)
+		case c.Op == Insert:
 			changes += countWords(c.Text)
 		}
 	}
@@ -149,28 +152,45 @@ func ChangeRatio(a, b string) float64 {
 }
 
 // pairChanges counts the changes of a deletion followed by an insertion,
-// matching words by position and not counting typo fixes.
+// matching words by position and not counting typo fixes. Words replaced
+// count two each, extra deleted words two, extra inserted words one.
 func pairChanges(del, ins string) int {
 	dw, iw := wordRE.FindAllString(del, -1), wordRE.FindAllString(ins, -1)
-	changes := len(dw) + len(iw)
-	for i := range min(len(dw), len(iw)) {
-		if similar(dw[i], iw[i]) {
-			changes -= 2
+	paired := min(len(dw), len(iw))
+	changes := 2*(len(dw)-paired) + (len(iw) - paired)
+	for i := range paired {
+		if !similar(dw[i], iw[i]) {
+			changes += 2
 		}
 	}
 	return changes
 }
 
 // similar reports whether b is a's spelling fix: the same word ignoring
-// case, or a few letters apart.
+// case, or a few letters apart. Short words are different words after one
+// changed letter ("not" and "now"), so for them only swapped letters
+// ("teh") count.
 func similar(a, b string) bool {
 	a, b = strings.ToLower(a), strings.ToLower(b)
 	if a == b {
 		return true
 	}
 	ra, rb := []rune(a), []rune(b)
-	limit := max(min(len(ra), len(rb))/3, 1)
-	return editDistance(ra, rb) <= limit
+	if min(len(ra), len(rb)) < 4 {
+		return len(ra) == len(rb) && isSwap(ra, rb)
+	}
+	return editDistance(ra, rb) <= max(min(len(ra), len(rb))/3, 1)
+}
+
+// isSwap reports whether b is a with two neighbor letters swapped.
+func isSwap(a, b []rune) bool {
+	diff := []int{}
+	for i := range a {
+		if a[i] != b[i] {
+			diff = append(diff, i)
+		}
+	}
+	return len(diff) == 2 && diff[1] == diff[0]+1 && a[diff[0]] == b[diff[1]] && a[diff[1]] == b[diff[0]]
 }
 
 // editDistance is the optimal string alignment distance: insertions,

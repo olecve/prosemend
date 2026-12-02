@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"sync/atomic"
+	"unicode"
 )
 
 // Llama forwards requests to a running llama.cpp llama-server through its
@@ -81,7 +82,8 @@ type chatRequest struct {
 
 type chatResponse struct {
 	Choices []struct {
-		Message Message `json:"message"`
+		Message      Message `json:"message"`
+		FinishReason string  `json:"finish_reason"`
 	} `json:"choices"`
 	Error *struct {
 		Message string `json:"message"`
@@ -125,7 +127,16 @@ func (l *Llama) Correct(ctx context.Context, req Request) (string, error) {
 	if len(out.Choices) == 0 {
 		return "", errors.New("llama-server: answer has no choices")
 	}
-	return cleanAnswer(req.Text, out.Choices[0].Message.Content), nil
+	choice := out.Choices[0]
+	if choice.FinishReason == "length" {
+		// A cut answer would replace the end of the text with nothing.
+		return "", errors.New("llama-server: the answer was cut off; the text is too long for the model's context (-ctx)")
+	}
+	answer := cleanAnswer(req.Text, choice.Message.Content)
+	if strings.TrimSpace(answer) == "" {
+		return "", errors.New("llama-server: empty answer")
+	}
+	return answer, nil
 }
 
 // maxTokens bounds the answer length: a correction is about as long as the
@@ -134,11 +145,13 @@ func maxTokens(text string) int {
 	return len(text)/2 + 128
 }
 
-var thinkRE = regexp.MustCompile(`(?s)<think>.*?</think>`)
+// thinkRE matches a reasoning block, also one cut off before its end.
+var thinkRE = regexp.MustCompile(`(?s)<think>.*?(</think>|$)`)
 
 // cleanAnswer removes what models add around the text even when told not
 // to: reasoning blocks, surrounding quotes and whitespace. The input's
-// trailing newline is kept, so a replaced selection keeps its line break.
+// leading and trailing whitespace and its line endings are kept, so a
+// replaced selection keeps its line breaks. An empty answer stays empty.
 func cleanAnswer(input, answer string) string {
 	answer = strings.TrimSpace(thinkRE.ReplaceAllString(answer, ""))
 	in := strings.TrimSpace(input)
@@ -146,7 +159,13 @@ func cleanAnswer(input, answer string) string {
 		!(len(in) >= 2 && in[0] == '"' && in[len(in)-1] == '"') {
 		answer = answer[1 : len(answer)-1]
 	}
-	lead := input[:len(input)-len(strings.TrimLeft(input, " \t\r\n"))]
-	trail := input[len(strings.TrimRight(input, " \t\r\n")):]
+	if answer == "" {
+		return ""
+	}
+	if strings.Contains(input, "\r\n") {
+		answer = strings.ReplaceAll(strings.ReplaceAll(answer, "\r\n", "\n"), "\n", "\r\n")
+	}
+	lead := input[:len(input)-len(strings.TrimLeftFunc(input, unicode.IsSpace))]
+	trail := input[len(strings.TrimRightFunc(input, unicode.IsSpace)):]
 	return lead + answer + trail
 }

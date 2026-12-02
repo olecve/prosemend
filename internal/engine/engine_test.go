@@ -65,6 +65,11 @@ func TestCleanAnswer(t *testing.T) {
 		{"teh cat", "\"the cat\"", "the cat"},
 		{"\"quoted\"", "\"quoted\"", "\"quoted\""},
 		{"  teh cat", "<think>hmm</think>\nthe cat", "  the cat"},
+		{"teh cat\n", "", ""},
+		{"teh cat\n", "<think>cut off before the end", ""},
+		{"teh\r\ncat\r\n", "the\ncat", "the\r\ncat\r\n"},
+		{"teh\r\ncat", "the\r\ncat", "the\r\ncat"},
+		{"teh cat\u00a0", "the cat", "the cat\u00a0"},
 	}
 	for _, c := range cases {
 		if got := cleanAnswer(c.in, c.answer); got != c.want {
@@ -121,6 +126,26 @@ func TestLlamaCorrect(t *testing.T) {
 	}
 	if l.Name() != "llama-server (m.gguf)" {
 		t.Errorf("Name = %q", l.Name())
+	}
+}
+
+func TestLlamaRejectsCutAndEmptyAnswers(t *testing.T) {
+	for _, c := range []struct {
+		content, finish, want string
+	}{
+		{"I saw a", "length", "cut off"},
+		{"", "stop", "empty answer"},
+		{"<think>still thinking", "stop", "empty answer"},
+	} {
+		srv := mockLlama(t, http.StatusOK, func(chatRequest) (int, any) {
+			return http.StatusOK, map[string]any{"choices": []any{map[string]any{
+				"message": map[string]any{"role": "assistant", "content": c.content}, "finish_reason": c.finish,
+			}}}
+		})
+		_, err := (&Llama{BaseURL: srv.URL}).Correct(context.Background(), Request{Mode: ModePolish, Text: "i saw cat\n"})
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("answer %q (%s): err = %v, want %q", c.content, c.finish, err, c.want)
+		}
 	}
 }
 
