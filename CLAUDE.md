@@ -13,6 +13,8 @@ supersede it.
 ```sh
 make test      # go vet + go test -race ./...  (run before every commit)
 make build     # dist/proofbridge
+make llamacpp-macos  # clone + build llama.cpp's llama-server with Metal into third_party/
+make package   # dist/packages/*.zip: proofbridge + llama-server (needs make llamacpp-macos first)
 ./dist/proofbridge -engine fake   # run locally, no model needed
 ```
 
@@ -26,6 +28,7 @@ make build     # dist/proofbridge
 | `internal/engine` | `Engine` interface, `Fake`, `Llama` (llama-server's `/v1/chat/completions`), `Switch`, prompts |
 | `internal/llama` | Finds, starts and stops `llama-server`; keeps its output tail |
 | `internal/textdiff` | Word diff and `ChangeRatio` (typo fixes do not count as rewrites) |
+| `scripts/` | `build-llamacpp-macos.sh` (static Metal build of `llama-server`), `package.sh` (macOS arm64 zip) |
 | `internal/tui` | Bubble Tea UI: model picker and dashboard; `State` collects events, logs and status |
 
 ## Rules

@@ -35,11 +35,46 @@ The fake engine fixes only a few known misspellings. It is for testing the whole
 
 ## With a real model
 
-1. Get `llama-server`: `brew install llama.cpp` puts it on `PATH`. A local build in
-   `third_party/llama.cpp/build/bin/` or a file next to `proofbridge` also works, or pass `-llama-server <path>`.
-2. Put a small instruction-tuned GGUF model in `models/`. Suggested: Gemma 3 4B instruct, Q4_K_M (about 2.5 GB).
-   `proofbridge` does not download models ([ADR 0005](docs/adr/0005-bring-your-own-model.md)).
-3. Run `./dist/proofbridge` and pick the model. The header turns to `● ready` when the model has loaded.
+### 1. Get `llama-server`
+
+Like `dreambridge`, proofbridge uses a llama.cpp build of its own instead of a system install
+([ADR 0006](docs/adr/0006-build-llama-server-from-source-and-ship-it.md)). Needs `git` and `cmake`
+(`brew install cmake ninja`; ninja is optional, it makes builds faster). Xcode is not needed.
+
+```sh
+make llamacpp-macos
+```
+
+This clones llama.cpp into `third_party/` and builds `llama-server` with Metal, linked statically into one file.
+Use `LLAMACPP_REF=<tag or commit> make llamacpp-macos` to pin a version.
+
+proofbridge looks for `llama-server` in this order: `-llama-server <path>`, `third_party/llama.cpp/build/bin/`,
+`llamacpp/` next to the `proofbridge` binary (the release zip), next to the binary, then `PATH` (so
+`brew install llama.cpp` also works).
+
+### 2. Get a model
+
+Put a small instruction-tuned GGUF model in `models/`. Suggested: Gemma 3 4B instruct, Q4_K_M (about 2.5 GB).
+proofbridge does not download models ([ADR 0005](docs/adr/0005-bring-your-own-model.md)).
+
+### 3. Run
+
+```sh
+make build
+./dist/proofbridge
+```
+
+Pick the model. The header turns to `● ready` when the model has loaded.
+
+### Ready-to-run zip
+
+```sh
+make llamacpp-macos
+VERSION=v0.1.0 make package     # dist/packages/proofbridge-v0.1.0-macos-arm64-metal.zip
+```
+
+The zip holds `proofbridge`, `llamacpp/llama-server` with its license, `start.sh`, `start-fake.sh` and an empty
+`models/` folder. Unzip it anywhere and run `./start.sh`.
 
 ## Modes
 
