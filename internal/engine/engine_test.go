@@ -1,0 +1,148 @@
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestParseMode(t *testing.T) {
+	for _, s := range []string{"fix", "polish"} {
+		if m, err := ParseMode(s); err != nil || string(m) != s {
+			t.Errorf("ParseMode(%q) = %q, %v", s, m, err)
+		}
+	}
+	if _, err := ParseMode("rewrite"); err == nil {
+		t.Error("ParseMode(rewrite): want error")
+	}
+}
+
+func TestFake(t *testing.T) {
+	got, err := Fake{}.Correct(context.Background(), Request{Mode: ModeFix, Text: "i will recieve teh parcel, wich is late."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "I will receive the parcel, which is late."; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestSwitch(t *testing.T) {
+	var s Switch
+	if err := s.Health(context.Background()); !errors.Is(err, ErrNotReady) {
+		t.Errorf("empty switch Health = %v, want ErrNotReady", err)
+	}
+	if _, err := s.Correct(context.Background(), Request{Text: "x"}); !errors.Is(err, ErrNotReady) {
+		t.Errorf("empty switch Correct = %v, want ErrNotReady", err)
+	}
+	s.Set(Fake{})
+	if s.Name() != "fake" {
+		t.Errorf("Name = %q", s.Name())
+	}
+	if got, _ := s.Correct(context.Background(), Request{Text: "teh"}); got != "the" {
+		t.Errorf("Correct = %q", got)
+	}
+}
+
+func TestMessages(t *testing.T) {
+	fix := Messages(Request{Mode: ModeFix, Text: "hi", Style: "ignored"})
+	if len(fix) != 2 || fix[1].Content != "hi" || strings.Contains(fix[0].Content, "ignored") {
+		t.Errorf("fix messages = %+v", fix)
+	}
+	polish := Messages(Request{Mode: ModePolish, Text: "hi", Style: "My example."})
+	if !strings.Contains(polish[0].Content, "My example.") {
+		t.Errorf("polish system prompt lacks style examples: %q", polish[0].Content)
+	}
+}
+
+func TestCleanAnswer(t *testing.T) {
+	cases := []struct{ in, answer, want string }{
+		{"teh cat\n", "the cat", "the cat\n"},
+		{"teh cat", "\"the cat\"", "the cat"},
+		{"\"quoted\"", "\"quoted\"", "\"quoted\""},
+		{"  teh cat", "<think>hmm</think>\nthe cat", "  the cat"},
+	}
+	for _, c := range cases {
+		if got := cleanAnswer(c.in, c.answer); got != c.want {
+			t.Errorf("cleanAnswer(%q, %q) = %q, want %q", c.in, c.answer, got, c.want)
+		}
+	}
+}
+
+// mockLlama answers like llama-server.
+func mockLlama(t *testing.T, healthCode int, answer func(chatRequest) (int, any)) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/health":
+			w.WriteHeader(healthCode)
+		case "/v1/chat/completions":
+			var req chatRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				t.Errorf("bad request body: %v", err)
+			}
+			code, body := answer(req)
+			w.WriteHeader(code)
+			_ = json.NewEncoder(w).Encode(body)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestLlamaCorrect(t *testing.T) {
+	srv := mockLlama(t, http.StatusOK, func(req chatRequest) (int, any) {
+		if req.Temperature != 0 || req.Stream || req.MaxTokens <= 0 {
+			t.Errorf("unexpected request settings: %+v", req)
+		}
+		if len(req.Messages) != 2 || req.Messages[1].Content != "i saw cat\n" {
+			t.Errorf("unexpected messages: %+v", req.Messages)
+		}
+		return http.StatusOK, map[string]any{
+			"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": "I saw a cat"}}},
+		}
+	})
+	l := &Llama{BaseURL: srv.URL, Model: "m.gguf"}
+	if err := l.Health(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := l.Correct(context.Background(), Request{Mode: ModeFix, Text: "i saw cat\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "I saw a cat\n" {
+		t.Errorf("got %q", got)
+	}
+	if l.Name() != "llama-server (m.gguf)" {
+		t.Errorf("Name = %q", l.Name())
+	}
+}
+
+func TestLlamaErrors(t *testing.T) {
+	srv := mockLlama(t, http.StatusServiceUnavailable, func(chatRequest) (int, any) {
+		return http.StatusBadRequest, map[string]any{"error": map[string]any{"message": "context too long"}}
+	})
+	l := &Llama{BaseURL: srv.URL}
+	if err := l.Health(context.Background()); !errors.Is(err, ErrNotReady) {
+		t.Errorf("Health while loading = %v, want ErrNotReady", err)
+	}
+	_, err := l.Correct(context.Background(), Request{Text: "x"})
+	if err == nil || !strings.Contains(err.Error(), "context too long") {
+		t.Errorf("Correct error = %v, want llama-server's message", err)
+	}
+
+	gone := &Llama{BaseURL: "http://127.0.0.1:1"}
+	if err := gone.Health(context.Background()); !errors.Is(err, ErrNotReady) {
+		t.Errorf("Health before first contact = %v, want ErrNotReady", err)
+	}
+	gone.wasReady.Store(true)
+	if err := gone.Health(context.Background()); err == nil || errors.Is(err, ErrNotReady) {
+		t.Errorf("Health after losing contact = %v, want a failure", err)
+	}
+}
