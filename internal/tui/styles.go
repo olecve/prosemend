@@ -79,10 +79,21 @@ func wrap(s string, width int) []string {
 	return strings.Split(ansi.Wrap(s, width, ""), "\n")
 }
 
+// bar draws done of total as a bar width cells wide.
+func bar(done, total int64, width int) string {
+	if total <= 0 {
+		return strings.Repeat("░", width)
+	}
+	filled := int(min(int64(width)*done/total, int64(width)))
+	return strings.Repeat("█", filled) + strings.Repeat("░", width-filled)
+}
+
+// humanSize shows two decimals for GB, so download progress past 1 GB
+// moves visibly.
 func humanSize(n int64) string {
 	switch {
 	case n >= 1<<30:
-		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+		return fmt.Sprintf("%.2f GB", float64(n)/(1<<30))
 	case n >= 1<<20:
 		return fmt.Sprintf("%.0f MB", float64(n)/(1<<20))
 	}

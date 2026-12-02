@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -33,21 +34,54 @@ func (m model) pickerView() string {
 	var b []string
 	b = append(b, m.header(), "", boldStyle.Render("Choose an engine"), "")
 	for i, it := range m.items {
-		line := "  " + it.label()
-		if !it.choice.Fake {
-			line += dimStyle.Render("  " + humanSize(it.size))
+		if it.cat != nil && (i == 0 || m.items[i-1].cat == nil) {
+			b = append(b, "", dimStyle.Render("  Download"))
+		}
+		if it.choice.Fake && i > 0 {
+			b = append(b, "")
+		}
+		var extra string
+		switch {
+		case it.cat != nil:
+			extra = dimStyle.Render("  " + humanSize(it.size) + "  " + it.cat.Note)
+			if it.partial {
+				extra += warnStyle.Render("  partly downloaded, Enter resumes")
+			}
+		case !it.choice.Fake:
+			extra = dimStyle.Render("  " + humanSize(it.size))
 			if m.llamaErr != "" {
-				line += warnStyle.Render("  needs llama-server")
+				extra += warnStyle.Render("  needs llama-server")
 			}
 		}
+		label := it.label()
+		if it.cat != nil {
+			label = "↓ " + label
+		}
+		line := "  " + label + extra
 		if i == m.cursor {
-			line = cursorStyle.Render("▸ ") + boldStyle.Render(it.label()) + strings.TrimPrefix(line, "  "+it.label())
+			line = cursorStyle.Render("▸ ") + boldStyle.Render(label) + extra
 		}
 		b = append(b, cut(line, w))
 	}
 	b = append(b, "")
-	if len(m.items) == 1 {
-		b = append(b, cut(dimStyle.Render("No models yet. Put a .gguf file in "+m.opt.Backend.ModelsDir()+" and press r."), w))
+	if len(m.opt.Backend.Models()) == 0 {
+		hint := "No models yet. Download one above, or put a .gguf file in " + m.opt.Backend.ModelsDir() + " and press r."
+		if m.opt.Download == nil {
+			hint = "No models yet. Put a .gguf file in " + m.opt.Backend.ModelsDir() + " and press r."
+		}
+		b = append(b, cut(dimStyle.Render(hint), w))
+	}
+	if m.dl != nil {
+		b = append(b, m.downloadView()...)
+	}
+	if m.note != "" {
+		st := okStyle
+		if m.noteErr {
+			st = errStyle
+		}
+		for _, l := range wrap(m.note, max(w, 20)) {
+			b = append(b, st.Render(l))
+		}
 	}
 	if m.llamaErr != "" {
 		b = append(b, cut(warnStyle.Render(m.llamaErr), w))
@@ -60,8 +94,35 @@ func (m model) pickerView() string {
 	if m.pickerErr != "" {
 		b = append(b, "", cut(errStyle.Render(m.pickerErr), w))
 	}
-	b = append(b, "", keyBar(w, "↑↓", "move", "enter", "start", "r", "rescan", "q", "quit"))
+	if m.dl != nil {
+		b = append(b, "", keyBar(w, "↑↓", "move", "enter", "start", "x", "stop download", "q", "quit"))
+	} else if m.opt.Download != nil {
+		b = append(b, "", keyBar(w, "↑↓", "move", "enter", "start or download", "r", "rescan", "q", "quit"))
+	} else {
+		b = append(b, "", keyBar(w, "↑↓", "move", "enter", "start", "r", "rescan", "q", "quit"))
+	}
 	return strings.Join(b, "\n")
+}
+
+// downloadView shows the running download: name, a progress bar with size
+// and speed, and its status, like resuming after a dropped connection.
+func (m model) downloadView() []string {
+	d := m.dl
+	lines := []string{cut("Downloading "+boldStyle.Render(d.name), m.width)}
+	speed := ""
+	if rate, ok := d.speed.rate(time.Now()); ok {
+		speed = "  " + humanSize(int64(rate)) + "/s"
+	}
+	if d.total > 0 {
+		pct := int(d.done * 100 / d.total)
+		lines = append(lines, cut(fmt.Sprintf("%s %3d%%  %s / %s%s", okStyle.Render(bar(d.done, d.total, 30)), pct, humanSize(d.done), humanSize(d.total), speed), m.width))
+	} else {
+		lines = append(lines, cut(humanSize(d.done)+speed, m.width))
+	}
+	if d.status != "" {
+		lines = append(lines, cut(warnStyle.Render(d.status), m.width))
+	}
+	return lines
 }
 
 func (m model) dashboardView() string {

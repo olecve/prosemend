@@ -3,11 +3,15 @@
 package tui
 
 import (
+	"context"
+	"fmt"
+	"os"
 	"path/filepath"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	dl "github.com/olecve/proofbridge/internal/download"
 	"github.com/olecve/proofbridge/internal/engine"
 	"github.com/olecve/proofbridge/internal/server"
 )
@@ -20,7 +24,15 @@ type Options struct {
 	// Start, if set, starts this engine right away and opens the
 	// dashboard instead of the picker.
 	Start *Choice
+	// Download, if set, lets the picker download Catalog models into the
+	// backend's models folder.
+	Download DownloadFunc
 }
+
+// DownloadFunc downloads rawURL into the models folder as fileName and
+// returns the file's path. It reports progress; total is -1 when unknown.
+// Cancelling ctx stops it, and a later call with the same arguments resumes.
+type DownloadFunc func(ctx context.Context, rawURL, fileName string, progress func(done, total int64)) (string, error)
 
 // Run shows the terminal UI until the user quits.
 func Run(opt Options) error {
@@ -35,10 +47,23 @@ const (
 	screenDashboard
 )
 
-// item is one row of the model picker.
+// item is one row of the model picker: a model file, a catalog model to
+// download (cat set), or the fake engine.
 type item struct {
-	choice Choice
-	size   int64
+	choice  Choice
+	size    int64
+	cat     *CatalogModel
+	partial bool // cat: a stopped download can resume
+}
+
+// download is the running download.
+type download struct {
+	name        string
+	done, total int64
+	speed       speedMeter
+	status      string // what the download is doing, like resuming after a drop
+	cancel      context.CancelFunc
+	events      chan tea.Msg
 }
 
 type model struct {
@@ -52,6 +77,9 @@ type model struct {
 	llamaErr  string // why model rows cannot start, or ""
 	pickerErr string // the last Start error
 	starting  bool   // a Start from the picker is running
+	dl        *download
+	note      string // the last download's outcome
+	noteErr   bool
 
 	// dashboard
 	selectedID string // the selected event's ID; IDs stay put when old events are dropped
@@ -66,6 +94,21 @@ type tickMsg time.Time
 // seconds (it stops the running llama-server), so it runs as a command.
 type startedMsg struct{ err error }
 
+// Download events, sent from the download's goroutine through its channel.
+type (
+	dlProgressMsg struct{ done, total int64 }
+	dlStatusMsg   struct{ text string }
+	dlDoneMsg     struct {
+		path     string
+		err      error
+		canceled bool
+	}
+)
+
+func waitDownload(ch chan tea.Msg) tea.Cmd {
+	return func() tea.Msg { return <-ch }
+}
+
 const tickEvery = 250 * time.Millisecond
 
 func tick() tea.Cmd {
@@ -74,7 +117,7 @@ func tick() tea.Cmd {
 
 func newModel(opt Options) model {
 	m := model{opt: opt, follow: true}
-	m.rescan()
+	m.rescan("")
 	if opt.Start != nil {
 		if err := opt.Backend.Start(*opt.Start); err != nil {
 			m.pickerErr = err.Error()
@@ -85,10 +128,27 @@ func newModel(opt Options) model {
 	return m
 }
 
-func (m *model) rescan() {
+// rescan rebuilds the picker rows: the model files, the catalog models not
+// downloaded yet, and the fake engine. With selectPath set, the cursor moves
+// to that model.
+func (m *model) rescan(selectPath string) {
 	m.items = m.items[:0]
+	dir := m.opt.Backend.ModelsDir()
 	for _, f := range m.opt.Backend.Models() {
+		if f.Path == selectPath {
+			m.cursor = len(m.items)
+		}
 		m.items = append(m.items, item{choice: Choice{Model: f.Path}, size: f.Size})
+	}
+	if m.opt.Download != nil {
+		for i := range Catalog {
+			c := &Catalog[i]
+			if _, err := os.Stat(filepath.Join(dir, c.File)); err == nil {
+				continue
+			}
+			_, err := os.Stat(filepath.Join(dir, c.File+".part"))
+			m.items = append(m.items, item{cat: c, size: c.Size, partial: err == nil})
+		}
 	}
 	m.items = append(m.items, item{choice: Choice{Fake: true}})
 	m.llamaErr = ""
@@ -115,6 +175,32 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.pickerErr = ""
 		m.screen = screenDashboard
+	case dlProgressMsg:
+		if m.dl != nil {
+			m.dl.done, m.dl.total = msg.done, msg.total
+			m.dl.speed.add(time.Now(), msg.done)
+			return m, waitDownload(m.dl.events)
+		}
+	case dlStatusMsg:
+		if m.dl != nil {
+			m.dl.status = msg.text
+			return m, waitDownload(m.dl.events)
+		}
+	case dlDoneMsg:
+		m.dl = nil
+		switch {
+		case msg.canceled:
+			m.note, m.noteErr = "Download stopped; choose it again to resume.", false
+			m.rescan("")
+		case msg.err != nil:
+			m.note, m.noteErr = "Download failed: "+msg.err.Error(), true
+			m.opt.State.Errorf("download failed: %v", msg.err)
+			m.rescan("")
+		default:
+			m.note, m.noteErr = "Saved "+msg.path+". Press Enter to start it.", false
+			m.opt.State.Logf("downloaded %s", filepath.Base(msg.path))
+			m.rescan(msg.path)
+		}
 	case tea.PasteMsg:
 		if m.inputMode != "" {
 			m.input = append(m.input, []rune(msg.Content)...)
@@ -160,19 +246,34 @@ func selectedIndex(events []server.Event, id string) int {
 
 func (m model) pickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
-	case "q", "esc":
+	case "esc", "x":
+		if m.dl != nil {
+			m.dl.cancel() // the download ends with a canceled dlDoneMsg
+			return m, nil
+		}
+		if msg.String() == "esc" {
+			return m, tea.Quit
+		}
+	case "q":
 		return m, tea.Quit
 	case "up", "k":
 		m.cursor = max(m.cursor-1, 0)
 	case "down", "j":
 		m.cursor = min(m.cursor+1, len(m.items)-1)
 	case "r":
-		m.rescan()
+		m.rescan("")
 	case "enter":
 		if m.starting {
 			return m, nil
 		}
 		it := m.items[m.cursor]
+		if it.cat != nil {
+			if m.dl != nil {
+				m.note, m.noteErr = "One download at a time: wait, or press x to stop it.", true
+				return m, nil
+			}
+			return m.startDownload(*it.cat)
+		}
 		if !it.choice.Fake && m.llamaErr != "" {
 			m.pickerErr = m.llamaErr
 			return m, nil
@@ -192,7 +293,7 @@ func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "q":
 		return m, tea.Quit
 	case "m", "esc":
-		m.rescan()
+		m.rescan("")
 		m.screen = screenPicker
 	case "f":
 		m.inputMode, m.input = engine.ModeFix, nil
@@ -235,7 +336,35 @@ func (m model) inputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// startDownload downloads c in the background. Progress, status and the
+// result come back through the download's channel.
+func (m model) startDownload(c CatalogModel) (tea.Model, tea.Cmd) {
+	ctx, cancel := context.WithCancel(context.Background())
+	events := make(chan tea.Msg, 16)
+	m.dl = &download{name: c.Name, total: c.Size, cancel: cancel, events: events}
+	m.note = ""
+	ctx = dl.WithStatus(ctx, func(s string) { events <- dlStatusMsg{s} })
+	fetch := m.opt.Download
+	go func() {
+		path, err := fetch(ctx, c.URL, c.File, func(done, total int64) {
+			select {
+			case events <- dlProgressMsg{done, total}:
+			default: // the UI is behind; the next update carries the new numbers
+			}
+		})
+		canceled := ctx.Err() != nil && err != nil
+		if canceled {
+			err = fmt.Errorf("stopped")
+		}
+		events <- dlDoneMsg{path, err, canceled}
+	}()
+	return m, waitDownload(events)
+}
+
 func (it item) label() string {
+	if it.cat != nil {
+		return it.cat.Name
+	}
 	if it.choice.Fake {
 		return "Fake engine (no model, for testing)"
 	}

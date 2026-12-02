@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	dl "github.com/olecve/proofbridge/internal/download"
 	"github.com/olecve/proofbridge/internal/engine"
 	"github.com/olecve/proofbridge/internal/server"
 )
@@ -19,6 +22,7 @@ import (
 // the fake engine, so events look like the real ones.
 type fakeBackend struct {
 	state    *State
+	dir      string // ModelsDir; "models" when empty
 	models   []ModelFile
 	llamaErr error
 	startErr error
@@ -26,9 +30,19 @@ type fakeBackend struct {
 	tries    []string
 }
 
-func (f *fakeBackend) Addr() string        { return "http://127.0.0.1:8090" }
-func (f *fakeBackend) ModelsDir() string   { return "models" }
-func (f *fakeBackend) Models() []ModelFile { return f.models }
+func (f *fakeBackend) Addr() string { return "http://127.0.0.1:8090" }
+func (f *fakeBackend) ModelsDir() string {
+	if f.dir == "" {
+		return "models"
+	}
+	return f.dir
+}
+func (f *fakeBackend) Models() []ModelFile {
+	if f.dir != "" {
+		return scanDir(f.dir)
+	}
+	return f.models
+}
 func (f *fakeBackend) LlamaServer() (string, error) {
 	if f.llamaErr != nil {
 		return "", f.llamaErr
@@ -93,7 +107,7 @@ func TestPickerListsModelsAndFake(t *testing.T) {
 	f := &fakeBackend{models: []ModelFile{{Path: "models/gemma-3-4b-it-Q4_K_M.gguf", Size: 2_500_000_000}}}
 	m := newTestModel(f, nil)
 	s := screenText(m)
-	for _, want := range []string{"Choose an engine", "gemma-3-4b-it-Q4_K_M.gguf", "2.3 GB", "Fake engine", "llama-server: /bin/llama-server"} {
+	for _, want := range []string{"Choose an engine", "gemma-3-4b-it-Q4_K_M.gguf", "2.33 GB", "Fake engine", "llama-server: /bin/llama-server"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("picker lacks %q:\n%s", want, s)
 		}
@@ -316,5 +330,204 @@ func TestLogsSince(t *testing.T) {
 	lines, n = s.LogsSince(n)
 	if len(lines) != 1 || lines[0].Text != "new" || n != maxLogs+11 {
 		t.Errorf("LogsSince(n) = %+v, %d", lines, n)
+	}
+}
+
+// fileBackend lists the .gguf files in a real folder, like the bridge.
+func fileBackend(t *testing.T) *fakeBackend {
+	t.Helper()
+	return &fakeBackend{dir: t.TempDir()}
+}
+
+func scanDir(dir string) []ModelFile {
+	var out []ModelFile
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if filepath.Ext(e.Name()) == ".gguf" {
+			info, _ := e.Info()
+			out = append(out, ModelFile{Path: filepath.Join(dir, e.Name()), Size: info.Size()})
+		}
+	}
+	return out
+}
+
+// runDownload feeds the download's messages back into m until it ends.
+func runDownload(t *testing.T, m model, cmd tea.Cmd) model {
+	t.Helper()
+	for cmd != nil {
+		msg := cmd()
+		next, c := m.Update(msg)
+		m = next.(model)
+		if _, done := msg.(dlDoneMsg); done {
+			return m
+		}
+		cmd = c
+	}
+	t.Fatal("download ended without a done message")
+	return m
+}
+
+func newDownloadModel(f *fakeBackend, fetch DownloadFunc) model {
+	f.state = NewState()
+	m := newModel(Options{Backend: f, State: f.state, Version: "test", Download: fetch})
+	m.width, m.height = 120, 40
+	return m
+}
+
+func TestPickerOffersCatalogDownloads(t *testing.T) {
+	f := fileBackend(t)
+	// The first catalog model is already there; the second was stopped halfway.
+	if err := os.WriteFile(filepath.Join(f.dir, Catalog[0].File), []byte("gguf"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.dir, Catalog[1].File+".part"), []byte("gg"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := newDownloadModel(f, func(context.Context, string, string, func(int64, int64)) (string, error) { return "", nil })
+	s := screenText(m)
+	if strings.Contains(s, "↓ "+Catalog[0].Name) {
+		t.Errorf("offers a model that is already downloaded:\n%s", s)
+	}
+	for _, want := range []string{"Download", "↓ " + Catalog[1].Name, "partly downloaded, Enter resumes", "↓ " + Catalog[2].Name, humanSize(Catalog[2].Size)} {
+		if !strings.Contains(s, want) {
+			t.Errorf("picker lacks %q:\n%s", want, s)
+		}
+	}
+
+	// Without a download function there is no Download list.
+	m = newTestModel(&fakeBackend{}, nil)
+	if s := screenText(m); strings.Contains(s, "↓ "+Catalog[0].Name) || strings.Contains(s, "download") || !strings.Contains(s, "No models yet. Put a .gguf file") {
+		t.Errorf("download rows without a downloader:\n%s", s)
+	}
+}
+
+func TestDownloadFromPicker(t *testing.T) {
+	f := fileBackend(t)
+	var gotURL, gotFile string
+	fetch := func(_ context.Context, rawURL, fileName string, progress func(int64, int64)) (string, error) {
+		gotURL, gotFile = rawURL, fileName
+		progress(10, 20)
+		path := filepath.Join(f.dir, fileName)
+		if err := os.WriteFile(path, []byte("gguf"), 0o644); err != nil {
+			return "", err
+		}
+		return path, nil
+	}
+	m := newDownloadModel(f, fetch)
+	if m.items[0].cat == nil || m.cursor != 0 {
+		t.Fatalf("with no models, the cursor should start on the first download, got %+v", m.items[0])
+	}
+	next, cmd := m.Update(key("enter"))
+	m = next.(model)
+	if m.dl == nil || !strings.Contains(screenText(m), "Downloading "+Catalog[0].Name) {
+		t.Fatalf("no download shown:\n%s", screenText(m))
+	}
+	m = runDownload(t, m, cmd)
+	if gotURL != Catalog[0].URL || gotFile != Catalog[0].File {
+		t.Errorf("fetched %s as %s", gotURL, gotFile)
+	}
+	s := screenText(m)
+	if m.dl != nil || !strings.Contains(s, "Saved ") || !strings.Contains(s, "Press Enter to start it") {
+		t.Errorf("after the download:\n%s", s)
+	}
+	it := m.items[m.cursor]
+	if it.cat != nil || filepath.Base(it.choice.Model) != Catalog[0].File {
+		t.Errorf("cursor on %+v, want the new model", it)
+	}
+	if strings.Contains(s, "↓ "+Catalog[0].Name) {
+		t.Errorf("the downloaded model is still offered:\n%s", s)
+	}
+}
+
+func TestDownloadProgressAndStatus(t *testing.T) {
+	m := newDownloadModel(fileBackend(t), nil)
+	m.dl = &download{name: "Gemma", total: 2 << 30, events: make(chan tea.Msg, 1)}
+	m = send(m, dlProgressMsg{1 << 30, 2 << 30}, dlStatusMsg{"connection lost; resuming in 2s (1/5)"})
+	s := screenText(m)
+	for _, want := range []string{"Downloading Gemma", " 50%", "1.00 GB / 2.00 GB", "resuming in 2s", "stop download"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("download view lacks %q:\n%s", want, s)
+		}
+	}
+}
+
+func TestStopDownloadThenResume(t *testing.T) {
+	f := fileBackend(t)
+	started := make(chan struct{}, 1)
+	fetch := func(ctx context.Context, _, _ string, _ func(int64, int64)) (string, error) {
+		started <- struct{}{}
+		<-ctx.Done()
+		return "", ctx.Err()
+	}
+	m := newDownloadModel(f, fetch)
+	next, cmd := m.Update(key("enter"))
+	m = next.(model)
+	<-started
+	// A second download waits for the first.
+	m = send(m, key("down"))
+	next, _ = m.Update(key("enter"))
+	m = next.(model)
+	if !strings.Contains(screenText(m), "One download at a time") {
+		t.Errorf("second download not refused:\n%s", screenText(m))
+	}
+	// x stops the download; the picker stays open.
+	next, quit := m.Update(key("x"))
+	m = next.(model)
+	if quit != nil {
+		t.Fatal("x returned a command; it should only stop the download")
+	}
+	m = runDownload(t, m, cmd)
+	if m.dl != nil || !strings.Contains(screenText(m), "choose it again to resume") || m.screen != screenPicker {
+		t.Errorf("after stopping:\n%s", screenText(m))
+	}
+	// With no download running, esc quits again.
+	if _, cmd := m.Update(key("esc")); cmd == nil {
+		t.Error("esc did not quit")
+	}
+}
+
+func TestDownloadFailureShown(t *testing.T) {
+	f := fileBackend(t)
+	m := newDownloadModel(f, func(context.Context, string, string, func(int64, int64)) (string, error) {
+		return "", dl.ErrWebPage
+	})
+	next, cmd := m.Update(key("enter"))
+	m = runDownload(t, next.(model), cmd)
+	if s := screenText(m); !strings.Contains(s, "Download failed: the link returned a web page") {
+		t.Errorf("failure not shown:\n%s", s)
+	}
+	if logs := f.state.Logs(); len(logs) == 0 || !logs[len(logs)-1].Err {
+		t.Errorf("failure not logged: %+v", logs)
+	}
+}
+
+func TestCatalogEntries(t *testing.T) {
+	seen := map[string]bool{}
+	for _, c := range Catalog {
+		if !strings.HasPrefix(c.URL, "https://huggingface.co/") || !strings.HasSuffix(c.URL, "/"+c.File) {
+			t.Errorf("%s: URL %s does not end in its file name", c.Name, c.URL)
+		}
+		if filepath.Ext(c.File) != ".gguf" || c.Size <= 0 || seen[c.File] {
+			t.Errorf("%s: bad file %q or size %d", c.Name, c.File, c.Size)
+		}
+		seen[c.File] = true
+	}
+}
+
+func TestSpeedMeterIgnoresResumedBytesAndFallsWhenStalled(t *testing.T) {
+	var s speedMeter
+	t0 := time.Unix(1000, 0)
+	// Resumed at 5 GB: the first reading is the starting point, not speed.
+	s.add(t0, 5<<30)
+	s.add(t0.Add(time.Second), 5<<30+10<<20)
+	s.add(t0.Add(2*time.Second), 5<<30+20<<20)
+	rate, ok := s.rate(t0.Add(2 * time.Second))
+	if !ok || rate < 9<<20 || rate > 11<<20 {
+		t.Fatalf("rate %.0f B/s, want about 10 MB/s", rate)
+	}
+	// No data for 8 seconds: the speed falls.
+	rate, _ = s.rate(t0.Add(10 * time.Second))
+	if rate > 3<<20 {
+		t.Fatalf("rate %.0f B/s after a stall, want it falling", rate)
 	}
 }

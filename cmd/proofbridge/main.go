@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/olecve/proofbridge/internal/client"
+	"github.com/olecve/proofbridge/internal/download"
 	"github.com/olecve/proofbridge/internal/engine"
 	"github.com/olecve/proofbridge/internal/server"
 	"github.com/olecve/proofbridge/internal/tui"
@@ -146,7 +147,11 @@ func runServer(args []string) error {
 	if *plain {
 		return runPlain(b, state, *start)
 	}
-	return tui.Run(tui.Options{Backend: b, State: state, Version: version, Start: start})
+	downloader := &download.Downloader{Tokens: download.TokensFromEnv()}
+	fetch := func(ctx context.Context, rawURL, fileName string, progress func(done, total int64)) (string, error) {
+		return downloader.Fetch(ctx, download.Request{URL: rawURL, Dir: *modelsDir, FileName: fileName}, progress)
+	}
+	return tui.Run(tui.Options{Backend: b, State: state, Version: version, Start: start, Download: fetch})
 }
 
 // runPlain starts the engine and prints log lines until interrupted. It
