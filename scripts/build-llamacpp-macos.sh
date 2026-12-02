@@ -9,8 +9,11 @@
 # ggml embeds the Metal shader source and compiles it at startup.
 #
 # Output: $LLAMACPP_DIR/build/bin/llama-server (default third_party/llama.cpp),
-# where proofbridge finds it without flags. It is linked statically, so the
-# one file can be copied next to proofbridge (scripts/package.sh does that).
+# where proofbridge finds it without flags. It is linked statically and
+# without OpenSSL (proofbridge talks to it over plain HTTP on 127.0.0.1), so
+# it needs only macOS system libraries and the one file can be copied next to
+# proofbridge (scripts/package.sh does that). The prebuilt web chat UI is not
+# fetched: proofbridge does not use it.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -32,9 +35,18 @@ cmake -S "$SRC" -B "$SRC/build" "${GENERATOR[@]}" \
   -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_SHARED_LIBS=OFF \
   -DGGML_METAL=ON \
-  -DLLAMA_BUILD_TESTS=OFF
+  -DLLAMA_BUILD_TESTS=OFF \
+  -DLLAMA_OPENSSL=OFF \
+  -DLLAMA_USE_PREBUILT_UI=OFF
 cmake --build "$SRC/build" --config Release --target llama-server
 
 echo
 echo "Built $SRC/build/bin/llama-server ($(git -C "$SRC" rev-parse --short HEAD))"
 ls -la "$SRC/build/bin/llama-server"
+
+# Anything outside /usr/lib and /System makes the binary depend on this Mac.
+if otool -L "$SRC/build/bin/llama-server" | tail -n +2 | grep -vqE '^\s+(/usr/lib/|/System/)'; then
+  echo "error: llama-server links libraries outside macOS:" >&2
+  otool -L "$SRC/build/bin/llama-server" >&2
+  exit 1
+fi

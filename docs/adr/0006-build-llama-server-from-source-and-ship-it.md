@@ -51,8 +51,11 @@ Chosen option: "Build from source into `third_party/`, and ship the binary in a 
 * `shellcheck` passes on both scripts.
 * `scripts/package.sh` was run with a stand-in `llama-server` script. The zip had the expected 11 entries, and
   `start.sh` from the unpacked folder showed the bundled `llamacpp/llama-server` in the picker.
-* Not yet confirmed: a real `make llamacpp-macos` run (it clones llama.cpp, so it was not run when the script was
-  written), and that the static build starts and serves `/health`.
+* `make llamacpp-macos` was run on 2026-12-02 (llama.cpp commit `89a6a47`), from a clean build folder. `otool -L`
+  lists only `/usr/lib` and `/System` libraries, and the script now fails if any other library shows up.
+* proofbridge started that `llama-server` and reported its exit (`llama-server exited: exit status 1`) for an
+  invalid model file.
+* Not yet confirmed: `/health` and a correction with a real model.
 
 ## Pros and Cons of the Options
 
@@ -74,6 +77,13 @@ Chosen option: "Build from source into `third_party/`, and ship the binary in a 
   is an unsigned download that macOS quarantines.
 
 ## More Information
+
+* The first real build linked Homebrew's OpenSSL (`/opt/homebrew/opt/openssl@4/lib/libssl.4.dylib`), so the zip
+  would have failed on a Mac without that package. The script now passes `-DLLAMA_OPENSSL=OFF`; proofbridge talks
+  to `llama-server` over plain HTTP on `127.0.0.1`, so HTTPS is not needed.
+* The script also passes `-DLLAMA_USE_PREBUILT_UI=OFF`. With the default (`ON`), the build downloads llama.cpp's
+  web chat UI, which proofbridge does not use. Without it the build embeds no UI (`UI: embedded 0 assets`) and
+  the binary is 21.9 MB.
 
 * Unlike `dreambridge`, there is no Windows or Intel package and no update script: proofbridge targets Apple
   Silicon Macs only for now.
