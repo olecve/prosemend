@@ -1,0 +1,95 @@
+package main
+
+import (
+	"bytes"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/olecve/proofbridge/internal/engine"
+	"github.com/olecve/proofbridge/internal/server"
+	"github.com/olecve/proofbridge/internal/tui"
+)
+
+func TestRunClient(t *testing.T) {
+	ts := httptest.NewServer((&server.Server{Engine: engine.Fake{}}).Handler())
+	defer ts.Close()
+
+	var out, errOut bytes.Buffer
+	code := runClient("fix", []string{"-url", ts.URL}, strings.NewReader("teh end\n"), &out, &errOut)
+	if code != 0 || out.String() != "the end\n" {
+		t.Errorf("exit %d, out %q, err %q", code, out.String(), errOut.String())
+	}
+}
+
+func TestRunClientKeepsTextOnFailure(t *testing.T) {
+	var out, errOut bytes.Buffer
+	code := runClient("fix", []string{"-url", "http://127.0.0.1:1"}, strings.NewReader("teh end"), &out, &errOut)
+	if code != 1 || out.String() != "teh end" || !strings.Contains(errOut.String(), "not running") {
+		t.Errorf("exit %d, out %q, err %q", code, out.String(), errOut.String())
+	}
+}
+
+func newBridge(t *testing.T) *bridge {
+	t.Helper()
+	return &bridge{
+		addr:      "http://127.0.0.1:1",
+		modelsDir: t.TempDir(),
+		llamaBin:  filepath.Join(t.TempDir(), "missing-llama-server"),
+		state:     tui.NewState(),
+		sw:        &engine.Switch{},
+	}
+}
+
+func TestBridgeModels(t *testing.T) {
+	b := newBridge(t)
+	for _, name := range []string{"b.gguf", "a.GGUF", "notes.txt"} {
+		if err := os.WriteFile(filepath.Join(b.modelsDir, name), []byte("data"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := b.Models()
+	if len(got) != 2 || filepath.Base(got[0].Path) != "a.GGUF" || filepath.Base(got[1].Path) != "b.gguf" || got[0].Size != 4 {
+		t.Errorf("Models = %+v", got)
+	}
+}
+
+func TestBridgeStartFakeAndStop(t *testing.T) {
+	b := newBridge(t)
+	if err := b.Start(tui.Choice{Fake: true}); err != nil {
+		t.Fatal(err)
+	}
+	if st := b.state.Status(); !st.Ready || b.sw.Name() != "fake" {
+		t.Errorf("after Start(fake): status %+v, engine %s", st, b.sw.Name())
+	}
+	b.Stop()
+	if b.sw.Get() != nil || b.state.Status().Ready {
+		t.Error("Stop left the engine running")
+	}
+}
+
+func TestBridgeStartLlamaWithoutBinary(t *testing.T) {
+	b := newBridge(t)
+	err := b.Start(tui.Choice{Model: filepath.Join(b.modelsDir, "m.gguf")})
+	if err == nil || !strings.Contains(err.Error(), "llama-server not found") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestBridgeTryLogsUnreachableServer(t *testing.T) {
+	b := newBridge(t)
+	b.Try(engine.ModeFix, "x")
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, l := range b.state.Logs() {
+			if l.Err && strings.Contains(l.Text, "not running") {
+				return
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Errorf("no error logged: %+v", b.state.Logs())
+}

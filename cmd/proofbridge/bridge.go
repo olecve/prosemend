@@ -1,0 +1,178 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/olecve/proofbridge/internal/client"
+	"github.com/olecve/proofbridge/internal/engine"
+	"github.com/olecve/proofbridge/internal/llama"
+	"github.com/olecve/proofbridge/internal/tui"
+)
+
+// bridge owns the engine switch and the llama-server child process, and
+// implements tui.Backend.
+type bridge struct {
+	addr      string
+	modelsDir string
+	llamaBin  string // the -llama-server flag
+	ctxSize   int
+	state     *tui.State
+	sw        *engine.Switch
+
+	mu      sync.Mutex
+	proc    *llama.Process
+	cancel  context.CancelFunc // stops the current watch goroutine
+	watched sync.WaitGroup
+}
+
+func (b *bridge) Addr() string      { return b.addr }
+func (b *bridge) ModelsDir() string { return b.modelsDir }
+
+func (b *bridge) LlamaServer() (string, error) { return llama.Find(b.llamaBin) }
+
+// Models lists the .gguf files in the models folder, sorted by name.
+func (b *bridge) Models() []tui.ModelFile {
+	entries, err := os.ReadDir(b.modelsDir)
+	if err != nil {
+		return nil
+	}
+	var out []tui.ModelFile
+	for _, e := range entries {
+		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".gguf") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		out = append(out, tui.ModelFile{Path: filepath.Join(b.modelsDir, e.Name()), Size: info.Size()})
+	}
+	slices.SortFunc(out, func(a, b tui.ModelFile) int { return strings.Compare(a.Path, b.Path) })
+	return out
+}
+
+// Start stops the running engine and starts the chosen one.
+func (b *bridge) Start(c tui.Choice) error {
+	b.Stop()
+	if c.Fake {
+		b.sw.Set(engine.Fake{Delay: 150 * time.Millisecond})
+		b.state.SetStatus(tui.Status{Engine: "fake", Ready: true})
+		b.state.Logf("started the fake engine")
+		return nil
+	}
+
+	bin, err := llama.Find(b.llamaBin)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(c.Model); err != nil {
+		return fmt.Errorf("model not found: %s", c.Model)
+	}
+	port, err := llama.FreePort()
+	if err != nil {
+		return fmt.Errorf("finding a free port for llama-server: %w", err)
+	}
+	proc := &llama.Process{Bin: bin, Model: c.Model, Port: port, ContextSize: b.ctxSize}
+	if err := proc.Start(); err != nil {
+		return err
+	}
+	eng := &engine.Llama{BaseURL: proc.URL(), Model: filepath.Base(c.Model)}
+	b.sw.Set(eng)
+	b.state.SetStatus(tui.Status{Engine: eng.Name()})
+	b.state.Logf("started llama-server on port %d with %s", port, filepath.Base(c.Model))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	b.mu.Lock()
+	b.proc, b.cancel = proc, cancel
+	b.mu.Unlock()
+	b.watched.Add(1)
+	go func() {
+		defer b.watched.Done()
+		b.watch(ctx, proc, eng)
+	}()
+	return nil
+}
+
+// watch keeps the status in step with llama-server until ctx ends.
+func (b *bridge) watch(ctx context.Context, proc *llama.Process, eng *engine.Llama) {
+	t := time.NewTicker(500 * time.Millisecond)
+	defer t.Stop()
+	ready := false
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if exited, err := proc.Exited(); exited {
+			b.state.SetStatus(tui.Status{Engine: eng.Name(), Err: err.Error(), Detail: lastLines(proc.Tail(), 8)})
+			b.state.Errorf("%v", err)
+			return
+		}
+		hctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		err := eng.Health(hctx)
+		cancel()
+		switch {
+		case ctx.Err() != nil:
+			return
+		case err == nil:
+			if !ready {
+				b.state.Logf("llama-server is ready")
+			}
+			ready = true
+			b.state.SetStatus(tui.Status{Engine: eng.Name(), Ready: true})
+		case errors.Is(err, engine.ErrNotReady):
+			b.state.SetStatus(tui.Status{Engine: eng.Name()})
+		default:
+			ready = false
+			b.state.SetStatus(tui.Status{Engine: eng.Name(), Err: err.Error()})
+		}
+	}
+}
+
+func lastLines(lines []string, n int) []string {
+	if len(lines) > n {
+		return lines[len(lines)-n:]
+	}
+	return lines
+}
+
+// Stop removes the engine and stops llama-server, if it runs.
+func (b *bridge) Stop() {
+	b.mu.Lock()
+	proc, cancel := b.proc, b.cancel
+	b.proc, b.cancel = nil, nil
+	b.mu.Unlock()
+	b.sw.Set(nil)
+	if cancel != nil {
+		cancel()
+	}
+	b.watched.Wait()
+	if proc != nil {
+		proc.Stop(5 * time.Second)
+		b.state.Logf("stopped llama-server")
+	}
+	b.state.SetStatus(tui.Status{Engine: "none"})
+}
+
+// Try sends text through the API in the background. The server records the
+// result as an event, including engine errors; only errors from before the
+// server (it cannot be reached) are logged here. Server errors start with
+// "proofbridge: ".
+func (b *bridge) Try(mode engine.Mode, text string) {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		if _, err := client.Correct(ctx, b.addr, mode, text); err != nil && !strings.Contains(err.Error(), "proofbridge: ") {
+			b.state.Errorf("try %s: %v", mode, err)
+		}
+	}()
+}
