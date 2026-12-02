@@ -1,0 +1,127 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/olecve/proofbridge/internal/engine"
+)
+
+// rewriter answers with a fixed text, whatever the request.
+type rewriter struct {
+	answer string
+	got    engine.Request
+}
+
+func (r *rewriter) Name() string                 { return "rewriter" }
+func (r *rewriter) Health(context.Context) error { return nil }
+func (r *rewriter) Correct(_ context.Context, req engine.Request) (string, error) {
+	r.got = req
+	return r.answer, nil
+}
+
+func newTest(t *testing.T, s *Server) *httptest.Server {
+	t.Helper()
+	ts := httptest.NewServer(s.Handler())
+	t.Cleanup(ts.Close)
+	return ts
+}
+
+func post(t *testing.T, url, contentType, body string) (int, map[string]any) {
+	t.Helper()
+	resp, err := http.Post(url, contentType, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, out
+}
+
+func TestFixJSONAndPlain(t *testing.T) {
+	var events []Event
+	var mu sync.Mutex
+	ts := newTest(t, &Server{Engine: engine.Fake{}, OnEvent: func(e Event) {
+		mu.Lock()
+		events = append(events, e)
+		mu.Unlock()
+	}})
+
+	code, out := post(t, ts.URL+"/fix", "application/json", `{"text":"teh cat"}`)
+	if code != 200 || out["text"] != "the cat" || out["changed"] != true || out["engine"] != "fake" {
+		t.Errorf("JSON fix: %d %v", code, out)
+	}
+	code, out = post(t, ts.URL+"/fix", "text/plain", "no typos here")
+	if code != 200 || out["text"] != "no typos here" || out["changed"] != false {
+		t.Errorf("plain fix: %d %v", code, out)
+	}
+	if len(events) != 2 || events[0].ID != "r1" || events[1].ID != "r2" || events[0].Output != "the cat" {
+		t.Errorf("events = %+v", events)
+	}
+}
+
+func TestFixRejectsRewrite(t *testing.T) {
+	input := "I went to store yesterday and bought new phone for my sister."
+	ts := newTest(t, &Server{Engine: &rewriter{answer: "Yesterday my sibling got a brand new mobile device from me."}})
+	code, out := post(t, ts.URL+"/fix", "text/plain", input)
+	if code != 200 || out["text"] != input || out["rejected"] != true || out["changed"] != false {
+		t.Errorf("fix with rewrite answer: %d %v", code, out)
+	}
+}
+
+func TestPolishAllowsRewriteAndSendsStyle(t *testing.T) {
+	answer := "Yesterday I bought my sister a new phone."
+	eng := &rewriter{answer: answer}
+	ts := newTest(t, &Server{Engine: eng, Style: func() string { return "my examples" }})
+	code, out := post(t, ts.URL+"/polish", "text/plain", "I went to store yesterday and bought new phone for my sister.")
+	if code != 200 || out["text"] != answer || out["rejected"] != nil {
+		t.Errorf("polish: %d %v", code, out)
+	}
+	if eng.got.Mode != engine.ModePolish || eng.got.Style != "my examples" {
+		t.Errorf("engine got %+v", eng.got)
+	}
+}
+
+func TestBadRequests(t *testing.T) {
+	ts := newTest(t, &Server{Engine: engine.Fake{}})
+	cases := []struct {
+		name, path, ct, body string
+		code                 int
+	}{
+		{"empty", "/fix", "text/plain", "  \n", 400},
+		{"bad json", "/fix", "application/json", "{", 400},
+		{"too big", "/fix", "text/plain", strings.Repeat("a", MaxText+1), 413},
+		{"unknown mode", "/rewrite", "text/plain", "x", 404},
+	}
+	for _, c := range cases {
+		code, out := post(t, ts.URL+c.path, c.ct, c.body)
+		if code != c.code {
+			t.Errorf("%s: HTTP %d, want %d (%v)", c.name, code, c.code, out)
+		}
+		if c.code != 404 && out["error"] == nil {
+			t.Errorf("%s: no error message", c.name)
+		}
+	}
+}
+
+func TestNotReady(t *testing.T) {
+	ts := newTest(t, &Server{Engine: &engine.Switch{}})
+	code, out := post(t, ts.URL+"/fix", "text/plain", "x")
+	if code != 503 || !strings.Contains(out["error"].(string), "no engine") {
+		t.Errorf("fix without engine: %d %v", code, out)
+	}
+	resp, err := http.Get(ts.URL + "/health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 503 {
+		t.Errorf("health without engine: HTTP %d", resp.StatusCode)
+	}
+}
