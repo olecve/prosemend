@@ -1,0 +1,200 @@
+// Package llama starts and stops llama.cpp's llama-server as a child
+// process. The engine package talks to it over HTTP.
+package llama
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Find returns the llama-server binary to use: explicit if set, else the
+// first that exists of the local build (third_party/), a file next to this
+// program, and PATH.
+func Find(explicit string) (string, error) {
+	if explicit != "" {
+		if _, err := os.Stat(explicit); err != nil {
+			return "", fmt.Errorf("llama-server not found at %s", explicit)
+		}
+		return explicit, nil
+	}
+	var candidates []string
+	candidates = append(candidates, filepath.Join("third_party", "llama.cpp", "build", "bin", "llama-server"))
+	if exe, err := os.Executable(); err == nil {
+		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "llama-server"))
+	}
+	for _, c := range candidates {
+		if st, err := os.Stat(c); err == nil && !st.IsDir() {
+			return c, nil
+		}
+	}
+	if p, err := exec.LookPath("llama-server"); err == nil {
+		return p, nil
+	}
+	return "", errors.New("llama-server not found: build llama.cpp into third_party/, or pass -llama-server, or put it on PATH")
+}
+
+// FreePort returns a TCP port on 127.0.0.1 that is free right now.
+func FreePort() (int, error) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port, nil
+}
+
+// Process is one llama-server child process.
+type Process struct {
+	Bin   string
+	Model string
+	Port  int
+	// ContextSize is llama-server's -c. 0 means 4096.
+	ContextSize int
+	// GPULayers is llama-server's -ngl. 0 means all layers (99).
+	GPULayers int
+
+	mu      sync.Mutex
+	cmd     *exec.Cmd
+	done    chan struct{}
+	waitErr error
+	tail    tail
+}
+
+// URL is the address llama-server listens on.
+func (p *Process) URL() string { return "http://127.0.0.1:" + strconv.Itoa(p.Port) }
+
+// Args are llama-server's command line arguments. It listens on 127.0.0.1
+// only: the text people correct never leaves the machine.
+func (p *Process) Args() []string {
+	ctx, ngl := p.ContextSize, p.GPULayers
+	if ctx == 0 {
+		ctx = 4096
+	}
+	if ngl == 0 {
+		ngl = 99
+	}
+	return []string{
+		"-m", p.Model,
+		"--host", "127.0.0.1",
+		"--port", strconv.Itoa(p.Port),
+		"-c", strconv.Itoa(ctx),
+		"-ngl", strconv.Itoa(ngl),
+	}
+}
+
+// Start runs llama-server. It returns once the process started, not once
+// the model is loaded; poll the engine's Health for that.
+func (p *Process) Start() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.cmd != nil {
+		return errors.New("llama-server already started")
+	}
+	cmd := exec.Command(p.Bin, p.Args()...)
+	cmd.Stdout = &p.tail
+	cmd.Stderr = &p.tail
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("starting llama-server: %w", err)
+	}
+	p.cmd = cmd
+	p.done = make(chan struct{})
+	go func() {
+		err := cmd.Wait()
+		p.mu.Lock()
+		p.waitErr = err
+		p.mu.Unlock()
+		close(p.done)
+	}()
+	return nil
+}
+
+// Exited reports whether llama-server has stopped, and why.
+func (p *Process) Exited() (bool, error) {
+	p.mu.Lock()
+	done := p.done
+	p.mu.Unlock()
+	if done == nil {
+		return false, nil
+	}
+	select {
+	case <-done:
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.waitErr != nil {
+			return true, fmt.Errorf("llama-server exited: %v", p.waitErr)
+		}
+		return true, errors.New("llama-server exited")
+	default:
+		return false, nil
+	}
+}
+
+// Stop asks llama-server to quit and kills it if it does not within
+// timeout.
+func (p *Process) Stop(timeout time.Duration) {
+	p.mu.Lock()
+	cmd, done := p.cmd, p.done
+	p.mu.Unlock()
+	if cmd == nil {
+		return
+	}
+	_ = cmd.Process.Signal(os.Interrupt)
+	select {
+	case <-done:
+	case <-time.After(timeout):
+		_ = cmd.Process.Kill()
+		<-done
+	}
+}
+
+// Tail returns llama-server's last output lines, to explain a failure.
+func (p *Process) Tail() []string { return p.tail.lines() }
+
+// tail keeps the last tailLines lines written to it.
+type tail struct {
+	mu      sync.Mutex
+	partial bytes.Buffer
+	buf     []string
+}
+
+const tailLines = 40
+
+func (t *tail) Write(b []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.partial.Write(b)
+	for {
+		line, err := t.partial.ReadString('\n')
+		if err != nil {
+			// No newline yet: keep the rest for the next Write.
+			rest := line
+			t.partial.Reset()
+			t.partial.WriteString(rest)
+			break
+		}
+		t.buf = append(t.buf, strings.TrimRight(line, "\r\n"))
+		if len(t.buf) > tailLines {
+			t.buf = t.buf[len(t.buf)-tailLines:]
+		}
+	}
+	return len(b), nil
+}
+
+func (t *tail) lines() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := append([]string(nil), t.buf...)
+	if t.partial.Len() > 0 {
+		out = append(out, t.partial.String())
+	}
+	return out
+}

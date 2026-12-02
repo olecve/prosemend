@@ -1,0 +1,159 @@
+package llama
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/olecve/proofbridge/internal/engine"
+)
+
+// The test binary doubles as a fake llama-server: with FAKE_LLAMA_SERVER
+// set, it serves /health on --port, so Process is tested without llama.cpp
+// or a model.
+func TestMain(m *testing.M) {
+	if os.Getenv("FAKE_LLAMA_SERVER") == "1" {
+		fakeServer()
+		return
+	}
+	os.Exit(m.Run())
+}
+
+func fakeServer() {
+	fs := flag.NewFlagSet("llama-server", flag.ExitOnError)
+	model := fs.String("m", "", "")
+	fs.String("host", "", "")
+	port := fs.Int("port", 0, "")
+	fs.Int("c", 0, "")
+	fs.Int("ngl", 0, "")
+	_ = fs.Parse(os.Args[1:])
+	if strings.Contains(*model, "broken") {
+		fmt.Fprintln(os.Stderr, "error: failed to load model")
+		os.Exit(1)
+	}
+	fmt.Println("main: server is listening")
+	srv := &http.Server{Addr: fmt.Sprintf("127.0.0.1:%d", *port), Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/health" {
+			fmt.Fprint(w, `{"status":"ok"}`)
+			return
+		}
+		http.NotFound(w, r)
+	})}
+	go func() {
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, os.Interrupt)
+		<-sig
+		_ = srv.Close()
+	}()
+	_ = srv.ListenAndServe()
+}
+
+func fakeProcess(t *testing.T, model string) *Process {
+	t.Helper()
+	t.Setenv("FAKE_LLAMA_SERVER", "1")
+	port, err := FreePort()
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &Process{Bin: exe, Model: model, Port: port}
+}
+
+func TestArgs(t *testing.T) {
+	p := &Process{Model: "m.gguf", Port: 1234}
+	want := []string{"-m", "m.gguf", "--host", "127.0.0.1", "--port", "1234", "-c", "4096", "-ngl", "99"}
+	if got := p.Args(); !slices.Equal(got, want) {
+		t.Errorf("Args = %q, want %q", got, want)
+	}
+}
+
+func TestStartHealthStop(t *testing.T) {
+	p := fakeProcess(t, "m.gguf")
+	if err := p.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer p.Stop(time.Second)
+
+	l := &engine.Llama{BaseURL: p.URL()}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		err := l.Health(context.Background())
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("fake llama-server never became healthy: %v; output %q", err, p.Tail())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if exited, _ := p.Exited(); exited {
+		t.Fatal("exited while running")
+	}
+	p.Stop(2 * time.Second)
+	if exited, _ := p.Exited(); !exited {
+		t.Error("still running after Stop")
+	}
+}
+
+func TestCrashKeepsOutput(t *testing.T) {
+	p := fakeProcess(t, "broken.gguf")
+	if err := p.Start(); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		exited, err := p.Exited()
+		if exited {
+			if err == nil {
+				t.Error("exit without error")
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("broken model did not exit")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if tail := p.Tail(); !slices.Contains(tail, "error: failed to load model") {
+		t.Errorf("Tail = %q", tail)
+	}
+}
+
+func TestFind(t *testing.T) {
+	if _, err := Find(filepath.Join(t.TempDir(), "missing")); err == nil {
+		t.Error("explicit missing path: want error")
+	}
+	bin := filepath.Join(t.TempDir(), "llama-server")
+	if err := os.WriteFile(bin, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Find(bin); err != nil || got != bin {
+		t.Errorf("Find(%q) = %q, %v", bin, got, err)
+	}
+}
+
+func TestTail(t *testing.T) {
+	var tl tail
+	fmt.Fprint(&tl, "one\ntw")
+	fmt.Fprint(&tl, "o\nthree")
+	if got := tl.lines(); !slices.Equal(got, []string{"one", "two", "three"}) {
+		t.Errorf("lines = %q", got)
+	}
+	for i := range 100 {
+		fmt.Fprintf(&tl, "line %d\n", i)
+	}
+	if got := tl.lines(); len(got) != tailLines || got[len(got)-1] != "line 99" {
+		t.Errorf("after many lines: %d lines, last %q", len(got), got[len(got)-1])
+	}
+}
