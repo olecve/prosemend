@@ -17,8 +17,9 @@ import (
 )
 
 // Find returns the llama-server binary to use: explicit if set, else the
-// first that exists of the local build (third_party/), a file next to this
-// program, and PATH.
+// first that exists of the local build (third_party/, from
+// scripts/build-llamacpp-macos.sh), the release package's llamacpp/ folder
+// next to this program, a file next to this program, and PATH.
 func Find(explicit string) (string, error) {
 	if explicit != "" {
 		if _, err := os.Stat(explicit); err != nil {
@@ -29,7 +30,10 @@ func Find(explicit string) (string, error) {
 	var candidates []string
 	candidates = append(candidates, filepath.Join("third_party", "llama.cpp", "build", "bin", "llama-server"))
 	if exe, err := os.Executable(); err == nil {
-		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "llama-server"))
+		dir := filepath.Dir(exe)
+		candidates = append(candidates,
+			filepath.Join(dir, "llamacpp", "llama-server"),
+			filepath.Join(dir, "llama-server"))
 	}
 	for _, c := range candidates {
 		if st, err := os.Stat(c); err == nil && !st.IsDir() {
@@ -39,7 +43,7 @@ func Find(explicit string) (string, error) {
 	if p, err := exec.LookPath("llama-server"); err == nil {
 		return p, nil
 	}
-	return "", errors.New("llama-server not found: build llama.cpp into third_party/, or pass -llama-server, or put it on PATH")
+	return "", errors.New("llama-server not found: run make llamacpp-macos, or pass -llama-server, or put it on PATH")
 }
 
 // FreePort returns a TCP port on 127.0.0.1 that is free right now.
