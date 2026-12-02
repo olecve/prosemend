@@ -1,0 +1,48 @@
+# CLAUDE.md
+
+proofbridge fixes typos, grammar and missing articles with a local model on macOS. It starts llama.cpp's
+`llama-server` as a child process and serves a small HTTP API on `127.0.0.1`; `proofbridge fix|polish` is a stdin to
+stdout client that a macOS Quick Action calls. The design follows the sibling project `dreambridge`.
+
+User-facing docs are in `README.md`; keep it up to date when behavior, flags or setup steps change. Decisions are in
+`docs/adr/` (MADR 4.0): add a new record for a new architectural decision, and never rewrite an Accepted one —
+supersede it.
+
+## Commands
+
+```sh
+make test      # go vet + go test -race ./...  (run before every commit)
+make build     # dist/proofbridge
+./dist/proofbridge -engine fake   # run locally, no model needed
+```
+
+## Layout
+
+| Path | What |
+|---|---|
+| `cmd/proofbridge` | Flags, `fix`/`polish` client commands, `-plain` mode; `bridge` owns the `engine.Switch` and the llama-server process and implements `tui.Backend` |
+| `internal/server` | The HTTP API: `/fix`, `/polish`, `/health`, the fix rewrite guard, `Event`s for the TUI |
+| `internal/client` | Calls a running server |
+| `internal/engine` | `Engine` interface, `Fake`, `Llama` (llama-server's `/v1/chat/completions`), `Switch`, prompts |
+| `internal/llama` | Finds, starts and stops `llama-server`; keeps its output tail |
+| `internal/textdiff` | Word diff and `ChangeRatio` (typo fixes do not count as rewrites) |
+| `internal/tui` | Bubble Tea UI: model picker and dashboard; `State` collects events, logs and status |
+
+## Rules
+
+- **Dependencies:** Bubble Tea v2, Lip Gloss v2 and `x/ansi` for the terminal UI only. Everything else uses the
+  standard library. All dependencies must be pure Go (`CGO_ENABLED=0`).
+- **Privacy:** listen on `127.0.0.1` only. Never log the texts people correct; only the TUI shows them, from memory.
+- **Never lose text:** the `fix`/`polish` client prints the input unchanged on any failure. `fix` keeps the input
+  when the answer rewrites too much (ADR 0004).
+- **No downloads:** proofbridge makes no outgoing network requests (ADR 0005).
+- **Tests:** every package has tests; HTTP behavior through `httptest`; llama-server through a mock server or the
+  test binary acting as a fake server. Keep tests model-free. Test the UI by calling `Update` with messages and
+  checking `View().Content`.
+- **No model files in the repo.** `dist/`, `third_party/`, `models/`, `*.gguf`, `style.md` are ignored.
+
+## Commits
+
+- Commit in small logical groups with clear messages: an imperative subject, and a body that explains why.
+- **No AI attribution anywhere:** no `Co-Authored-By` trailers, no "Generated with Claude Code" lines in commits,
+  PRs, docs or code.

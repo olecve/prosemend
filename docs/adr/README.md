@@ -1,0 +1,11 @@
+# Architecture Decision Records
+
+Format: [MADR 4.0](https://adr.github.io/madr/). Copy [template.md](template.md) for a new record.
+
+| ADR | Title | Status | Date |
+|---|---|---|---|
+| [0001](0001-run-the-model-in-a-llama-server-child-process.md) | Run the Model in a llama-server Child Process | Accepted | 2026-12-02 |
+| [0002](0002-pure-go-with-bubble-tea.md) | Pure Go with a Bubble Tea Terminal UI | Accepted | 2026-12-02 |
+| [0003](0003-hotkey-through-a-macos-quick-action.md) | Hotkey Through a macOS Quick Action | Accepted | 2026-12-02 |
+| [0004](0004-fix-and-polish-modes-with-a-rewrite-guard.md) | Fix and Polish Modes with a Rewrite Guard | Accepted | 2026-12-02 |
+| [0005](0005-bring-your-own-model.md) | Bring Your Own Model | Accepted | 2026-12-02 |
