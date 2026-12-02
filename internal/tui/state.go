@@ -1,0 +1,153 @@
+package tui
+
+import (
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/olecve/proofbridge/internal/engine"
+	"github.com/olecve/proofbridge/internal/server"
+)
+
+// ModelFile is a .gguf file in the models folder.
+type ModelFile struct {
+	Path string
+	Size int64
+}
+
+// Choice is the engine to start.
+type Choice struct {
+	// Fake starts the fake engine; Model is then ignored.
+	Fake  bool
+	Model string
+}
+
+// Backend is what the TUI needs from the program around it.
+type Backend interface {
+	// Addr is the API's address, like http://127.0.0.1:8090.
+	Addr() string
+	// ModelsDir is the folder Models scans.
+	ModelsDir() string
+	// Models lists the .gguf files in ModelsDir.
+	Models() []ModelFile
+	// LlamaServer returns the llama-server binary, or why there is none.
+	LlamaServer() (string, error)
+	// Start replaces the running engine. It returns before a model has
+	// loaded; State's status says when it is ready.
+	Start(Choice) error
+	// Try sends text through the API, like the Quick Action does. The
+	// result arrives as an Event in State.
+	Try(mode engine.Mode, text string)
+}
+
+// Status is the engine's state, for the dashboard header.
+type Status struct {
+	Engine string
+	Ready  bool
+	// Err is why the engine cannot serve, or "" while it is ready or
+	// starting.
+	Err string
+	// Detail is shown under Err, for example llama-server's last lines.
+	Detail []string
+}
+
+// LogLine is one line of the dashboard's log.
+type LogLine struct {
+	Time time.Time
+	Text string
+	Err  bool
+}
+
+const (
+	maxEvents = 100
+	maxLogs   = 200
+)
+
+// State collects what the server and the backend report, for the TUI to
+// show. It is safe for concurrent use.
+type State struct {
+	mu     sync.Mutex
+	events []server.Event
+	logs   []LogLine
+	nlogs  int // log lines ever added, for LogsSince
+	status Status
+	now    func() time.Time
+}
+
+// NewState returns an empty State.
+func NewState() *State { return &State{now: time.Now} }
+
+// AddEvent records a finished request.
+func (s *State) AddEvent(e server.Event) {
+	s.mu.Lock()
+	s.events = append(s.events, e)
+	if len(s.events) > maxEvents {
+		s.events = s.events[len(s.events)-maxEvents:]
+	}
+	s.mu.Unlock()
+	switch {
+	case e.Err != nil:
+		s.Errorf("%s %s failed: %v", e.ID, e.Mode, e.Err)
+	case e.Rejected:
+		s.Logf("%s %s: answer changed %.0f%% of the words, kept the original", e.ID, e.Mode, e.Ratio*100)
+	default:
+		s.Logf("%s %s: %d ms", e.ID, e.Mode, e.Duration.Milliseconds())
+	}
+}
+
+// Events returns the recorded requests, oldest first.
+func (s *State) Events() []server.Event {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]server.Event(nil), s.events...)
+}
+
+// Logf adds a log line. Never log the texts people correct.
+func (s *State) Logf(format string, a ...any) { s.log(false, format, a...) }
+
+// Errorf adds an error log line.
+func (s *State) Errorf(format string, a ...any) { s.log(true, format, a...) }
+
+func (s *State) log(isErr bool, format string, a ...any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.logs = append(s.logs, LogLine{Time: s.now(), Text: fmt.Sprintf(format, a...), Err: isErr})
+	s.nlogs++
+	if len(s.logs) > maxLogs {
+		s.logs = s.logs[len(s.logs)-maxLogs:]
+	}
+}
+
+// Logs returns the log lines, oldest first.
+func (s *State) Logs() []LogLine {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]LogLine(nil), s.logs...)
+}
+
+// LogsSince returns the log lines added after the first n ever added, and
+// the new n. Lines dropped to keep the log short are skipped.
+func (s *State) LogsSince(n int) ([]LogLine, int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	first := s.nlogs - len(s.logs) // number of the oldest kept line
+	from := max(n-first, 0)
+	if from > len(s.logs) {
+		from = len(s.logs)
+	}
+	return append([]LogLine(nil), s.logs[from:]...), s.nlogs
+}
+
+// SetStatus replaces the engine status.
+func (s *State) SetStatus(st Status) {
+	s.mu.Lock()
+	s.status = st
+	s.mu.Unlock()
+}
+
+// Status returns the engine status.
+func (s *State) Status() Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.status
+}
