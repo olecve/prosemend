@@ -21,6 +21,15 @@ if [ ! -x "$BIN" ]; then
   echo "missing $BIN: run 'make llamacpp-macos' or set LLAMACPP_DIR" >&2
   exit 1
 fi
+# A build from before -DLLAMA_OPENSSL=OFF, or one from another LLAMACPP_DIR,
+# may link Homebrew libraries that other Macs do not have.
+LIBS="$(otool -L "$BIN")"
+FOREIGN="$(awk 'NR > 1 && /^[[:space:]]/ && $1 !~ /^(\/usr\/lib\/|\/System\/)/ { print $1 }' <<<"$LIBS")"
+if [ -n "$FOREIGN" ]; then
+  echo "$BIN links libraries outside macOS: run 'make llamacpp-macos' again" >&2
+  echo "$FOREIGN" >&2
+  exit 1
+fi
 LLAMACPP_COMMIT="$(git -C "$LLAMACPP_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 
 OUT=dist/packages

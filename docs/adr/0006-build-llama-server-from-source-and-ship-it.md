@@ -49,10 +49,13 @@ Chosen option: "Build from source into `third_party/`, and ship the binary in a 
 ### Confirmation
 
 * `shellcheck` passes on both scripts.
-* `scripts/package.sh` was run with a stand-in `llama-server` script. The zip had the expected 11 entries, and
-  `start.sh` from the unpacked folder showed the bundled `llamacpp/llama-server` in the picker.
+* `scripts/package.sh` was first run with a stand-in `llama-server` script: `start.sh` from the unpacked folder
+  showed the bundled `llamacpp/llama-server` in the picker. It was then run with the real build: the zip had the
+  expected 11 entries, and its `llama-server` links no Homebrew libraries.
+* Both scripts check `otool -L` and fail if `llama-server` links anything outside `/usr/lib` and `/System`, so an
+  older build that links OpenSSL is not packaged.
 * `make llamacpp-macos` was run on 2026-12-02 (llama.cpp commit `89a6a47`), from a clean build folder. `otool -L`
-  lists only `/usr/lib` and `/System` libraries, and the script now fails if any other library shows up.
+  lists only `/usr/lib` and `/System` libraries.
 * proofbridge started that `llama-server` and reported its exit (`llama-server exited: exit status 1`) for an
   invalid model file.
 * Not yet confirmed: `/health` and a correction with a real model.

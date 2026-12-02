@@ -23,10 +23,10 @@ REF="${LLAMACPP_REF:-master}"
 if [ ! -d "$SRC/.git" ]; then
   git clone --depth 1 --branch master https://github.com/ggml-org/llama.cpp "$SRC"
 fi
-if [ "$REF" != "master" ]; then
-  git -C "$SRC" fetch --depth 1 origin "$REF"
-  git -C "$SRC" checkout -q FETCH_HEAD
-fi
+# Always fetch, so a rerun picks up the latest master and a run without
+# LLAMACPP_REF does not stay on a revision pinned earlier.
+git -C "$SRC" fetch --depth 1 origin "$REF"
+git -C "$SRC" checkout -q FETCH_HEAD
 
 GENERATOR=()
 command -v ninja >/dev/null && GENERATOR=(-G Ninja)
@@ -40,13 +40,16 @@ cmake -S "$SRC" -B "$SRC/build" "${GENERATOR[@]}" \
   -DLLAMA_USE_PREBUILT_UI=OFF
 cmake --build "$SRC/build" --config Release --target llama-server
 
+# Anything outside /usr/lib and /System makes the binary depend on this Mac.
+# otool runs on its own line so that set -e stops the script if it fails.
+LIBS="$(otool -L "$SRC/build/bin/llama-server")"
+FOREIGN="$(awk 'NR > 1 && /^[[:space:]]/ && $1 !~ /^(\/usr\/lib\/|\/System\/)/ { print $1 }' <<<"$LIBS")"
+if [ -n "$FOREIGN" ]; then
+  echo "error: llama-server links libraries outside macOS:" >&2
+  echo "$FOREIGN" >&2
+  exit 1
+fi
+
 echo
 echo "Built $SRC/build/bin/llama-server ($(git -C "$SRC" rev-parse --short HEAD))"
 ls -la "$SRC/build/bin/llama-server"
-
-# Anything outside /usr/lib and /System makes the binary depend on this Mac.
-if otool -L "$SRC/build/bin/llama-server" | tail -n +2 | grep -vqE '^\s+(/usr/lib/|/System/)'; then
-  echo "error: llama-server links libraries outside macOS:" >&2
-  otool -L "$SRC/build/bin/llama-server" >&2
-  exit 1
-fi
