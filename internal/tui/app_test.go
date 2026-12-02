@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,7 @@ type fakeBackend struct {
 	state    *State
 	models   []ModelFile
 	llamaErr error
+	startErr error
 	started  []Choice
 	tries    []string
 }
@@ -34,6 +36,9 @@ func (f *fakeBackend) LlamaServer() (string, error) {
 	return "/bin/llama-server", nil
 }
 func (f *fakeBackend) Start(c Choice) error {
+	if f.startErr != nil {
+		return f.startErr
+	}
 	f.started = append(f.started, c)
 	f.state.SetStatus(Status{Engine: "fake", Ready: true})
 	return nil
@@ -67,10 +72,17 @@ func key(s string) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: rune(s[0]), Text: s}
 }
 
+// send feeds msgs to m. A Start command from a key press is run, and its
+// result fed back, as Bubble Tea would.
 func send(m model, msgs ...tea.Msg) model {
 	for _, msg := range msgs {
-		next, _ := m.Update(msg)
+		next, cmd := m.Update(msg)
 		m = next.(model)
+		if _, isKey := msg.(tea.KeyPressMsg); isKey && cmd != nil {
+			if started, ok := cmd().(startedMsg); ok {
+				m = send(m, started)
+			}
+		}
 	}
 	return m
 }
@@ -199,18 +211,95 @@ func TestSelectionFollowsNewest(t *testing.T) {
 		f.state.AddEvent(server.Event{ID: id, Mode: engine.ModeFix, Input: id, Output: id})
 	}
 	m = send(m, tickMsg(time.Now()))
-	if m.selected != 2 {
-		t.Fatalf("selected %d, want newest", m.selected)
+	if m.selectedID != "r3" {
+		t.Fatalf("selected %q, want newest", m.selectedID)
 	}
 	m = send(m, key("up"))
 	f.state.AddEvent(server.Event{ID: "r4", Mode: engine.ModeFix})
 	m = send(m, tickMsg(time.Now()))
-	if m.selected != 1 {
-		t.Errorf("selected %d after moving up and a new event, want 1", m.selected)
+	if m.selectedID != "r2" {
+		t.Errorf("selected %q after moving up and a new event, want r2", m.selectedID)
 	}
 	m = send(m, key("down"), key("down"), tickMsg(time.Now()))
-	if m.selected != 3 || !m.follow {
-		t.Errorf("selected %d follow %v, want newest and following", m.selected, m.follow)
+	if m.selectedID != "r4" || !m.follow {
+		t.Errorf("selected %q follow %v, want newest and following", m.selectedID, m.follow)
+	}
+}
+
+func TestSelectionSurvivesDroppedEvents(t *testing.T) {
+	f := &fakeBackend{}
+	m := newTestModel(f, &Choice{Fake: true})
+	for i := range maxEvents {
+		f.state.AddEvent(server.Event{ID: fmt.Sprintf("r%d", i+1), Mode: engine.ModeFix})
+	}
+	m = send(m, tickMsg(time.Now()), key("up"))
+	if m.selectedID != "r99" {
+		t.Fatalf("selected %q, want r99", m.selectedID)
+	}
+	for i := range 10 {
+		f.state.AddEvent(server.Event{ID: fmt.Sprintf("r%d", maxEvents+i+1), Mode: engine.ModeFix})
+	}
+	m = send(m, tickMsg(time.Now()))
+	if m.selectedID != "r99" || !strings.Contains(screenText(m), "Changes in r99") {
+		t.Errorf("selection moved to %q after old events were dropped", m.selectedID)
+	}
+	// Once the selected event itself is dropped, the oldest is selected.
+	for i := range maxEvents {
+		f.state.AddEvent(server.Event{ID: fmt.Sprintf("s%d", i+1), Mode: engine.ModeFix})
+	}
+	m = send(m, tickMsg(time.Now()))
+	if m.selectedID != "s1" {
+		t.Errorf("selected %q after the selected event was dropped, want the oldest", m.selectedID)
+	}
+}
+
+func TestStartFailureKeepsPicker(t *testing.T) {
+	f := &fakeBackend{startErr: errors.New("model not found: models/m.gguf")}
+	f.models = []ModelFile{{Path: "models/m.gguf", Size: 1}}
+	m := newTestModel(f, nil)
+	next, cmd := m.Update(key("enter"))
+	m = next.(model)
+	if !m.starting || cmd == nil || len(f.started) != 0 {
+		t.Fatal("enter did not start in the background")
+	}
+	if s := screenText(m); !strings.Contains(s, "Starting…") {
+		t.Errorf("no starting note:\n%s", s)
+	}
+	m = send(m, cmd())
+	if m.screen != screenPicker || m.starting || !strings.Contains(screenText(m), "model not found") {
+		t.Errorf("failed start: screen %v starting %v\n%s", m.screen, m.starting, screenText(m))
+	}
+}
+
+func TestMultilineInputStaysOnOneLine(t *testing.T) {
+	f := &fakeBackend{}
+	m := newTestModel(f, &Choice{Fake: true})
+	m = send(m, key("f"), tea.PasteMsg{Content: "one\ntwo\r\nthree\n" + strings.Repeat("x", 200) + "END"})
+	s := screenText(m)
+	lines := strings.Split(s, "\n")
+	if len(lines) != m.height {
+		t.Errorf("view has %d lines, want %d", len(lines), m.height)
+	}
+	input := lines[len(lines)-2]
+	if !strings.HasPrefix(input, "fix> …") || !strings.Contains(input, "xEND█") {
+		t.Errorf("input line does not show the end of the text: %q", input)
+	}
+	if strings.Contains(string(m.input), "⏎") {
+		t.Error("the shown ⏎ leaked into the text that is sent")
+	}
+}
+
+func TestShortTerminalKeepsKeyBar(t *testing.T) {
+	f := &fakeBackend{}
+	m := newTestModel(f, &Choice{Fake: true})
+	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Input: "teh", Output: "the"})
+	for _, h := range []int{3, 10, 14} {
+		m.height = h
+		m = send(m, tickMsg(time.Now()))
+		lines := strings.Split(screenText(m), "\n")
+		if len(lines) != h || !strings.Contains(lines[len(lines)-1], "quit") {
+			t.Errorf("height %d: %d lines, last %q", h, len(lines), lines[len(lines)-1])
+		}
 	}
 }
 

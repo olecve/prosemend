@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/olecve/proofbridge/internal/engine"
+	"github.com/olecve/proofbridge/internal/server"
 )
 
 // Options configure the UI.
@@ -50,15 +51,20 @@ type model struct {
 	cursor    int
 	llamaErr  string // why model rows cannot start, or ""
 	pickerErr string // the last Start error
+	starting  bool   // a Start from the picker is running
 
 	// dashboard
-	selected  int  // index into State.Events
-	follow    bool // keep the newest event selected
-	inputMode engine.Mode
-	input     []rune
+	selectedID string // the selected event's ID; IDs stay put when old events are dropped
+	follow     bool   // keep the newest event selected
+	inputMode  engine.Mode
+	input      []rune
 }
 
 type tickMsg time.Time
+
+// startedMsg is the result of a Start run from the picker. Start can take
+// seconds (it stops the running llama-server), so it runs as a command.
+type startedMsg struct{ err error }
 
 const tickEvery = 250 * time.Millisecond
 
@@ -67,7 +73,7 @@ func tick() tea.Cmd {
 }
 
 func newModel(opt Options) model {
-	m := model{opt: opt, follow: true, selected: -1}
+	m := model{opt: opt, follow: true}
 	m.rescan()
 	if opt.Start != nil {
 		if err := opt.Backend.Start(*opt.Start); err != nil {
@@ -101,6 +107,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		m.syncSelection()
 		return m, tick()
+	case startedMsg:
+		m.starting = false
+		if msg.err != nil {
+			m.pickerErr = msg.err.Error()
+			return m, nil
+		}
+		m.pickerErr = ""
+		m.screen = screenDashboard
 	case tea.PasteMsg:
 		if m.inputMode != "" {
 			m.input = append(m.input, []rune(msg.Content)...)
@@ -120,12 +134,28 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// syncSelection keeps the newest event selected while following.
+// syncSelection keeps the newest event selected while following. When the
+// selected event was dropped from the list, the oldest one is selected.
 func (m *model) syncSelection() {
-	n := len(m.opt.State.Events())
-	if m.follow || m.selected >= n {
-		m.selected = n - 1
+	events := m.opt.State.Events()
+	switch {
+	case len(events) == 0:
+		m.selectedID = ""
+	case m.follow:
+		m.selectedID = events[len(events)-1].ID
+	case selectedIndex(events, m.selectedID) < 0:
+		m.selectedID = events[0].ID
 	}
+}
+
+// selectedIndex returns the index of the event with id, or -1.
+func selectedIndex(events []server.Event, id string) int {
+	for i := len(events) - 1; i >= 0; i-- {
+		if events[i].ID == id {
+			return i
+		}
+	}
+	return -1
 }
 
 func (m model) pickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -139,23 +169,25 @@ func (m model) pickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "r":
 		m.rescan()
 	case "enter":
+		if m.starting {
+			return m, nil
+		}
 		it := m.items[m.cursor]
 		if !it.choice.Fake && m.llamaErr != "" {
 			m.pickerErr = m.llamaErr
 			return m, nil
 		}
-		if err := m.opt.Backend.Start(it.choice); err != nil {
-			m.pickerErr = err.Error()
-			return m, nil
-		}
-		m.pickerErr = ""
-		m.screen = screenDashboard
+		m.starting = true
+		b := m.opt.Backend
+		return m, func() tea.Msg { return startedMsg{err: b.Start(it.choice)} }
 	}
 	return m, nil
 }
 
 func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	n := len(m.opt.State.Events())
+	events := m.opt.State.Events()
+	n := len(events)
+	sel := selectedIndex(events, m.selectedID)
 	switch msg.String() {
 	case "q":
 		return m, tea.Quit
@@ -168,13 +200,14 @@ func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.inputMode, m.input = engine.ModePolish, nil
 	case "up", "k":
 		if n > 0 {
-			m.selected = max(m.selected-1, 0)
+			m.selectedID = events[max(sel-1, 0)].ID
 			m.follow = false
 		}
 	case "down", "j":
 		if n > 0 {
-			m.selected = min(m.selected+1, n-1)
-			m.follow = m.selected == n-1
+			next := min(sel+1, n-1)
+			m.selectedID = events[next].ID
+			m.follow = next == n-1
 		}
 	}
 	return m, nil

@@ -59,10 +59,12 @@ func (b *bridge) Models() []tui.ModelFile {
 	return out
 }
 
-// Start stops the running engine and starts the chosen one.
+// Start stops the running engine and starts the chosen one. It checks the
+// choice first, so a model that cannot start leaves the running engine
+// alone.
 func (b *bridge) Start(c tui.Choice) error {
-	b.Stop()
 	if c.Fake {
+		b.Stop()
 		b.sw.Set(engine.Fake{Delay: 150 * time.Millisecond})
 		b.state.SetStatus(tui.Status{Engine: "fake", Ready: true})
 		b.state.Logf("started the fake engine")
@@ -76,6 +78,7 @@ func (b *bridge) Start(c tui.Choice) error {
 	if _, err := os.Stat(c.Model); err != nil {
 		return fmt.Errorf("model not found: %s", c.Model)
 	}
+	b.Stop()
 	port, err := llama.FreePort()
 	if err != nil {
 		return fmt.Errorf("finding a free port for llama-server: %w", err)

@@ -6,6 +6,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/olecve/proofbridge/internal/server"
 	"github.com/olecve/proofbridge/internal/textdiff"
 )
@@ -52,6 +54,9 @@ func (m model) pickerView() string {
 	} else if bin, _ := m.opt.Backend.LlamaServer(); bin != "" {
 		b = append(b, cut(dimStyle.Render("llama-server: "+bin), w))
 	}
+	if m.starting {
+		b = append(b, "", cut(warnStyle.Render("Starting…"), w))
+	}
 	if m.pickerErr != "" {
 		b = append(b, "", cut(errStyle.Render(m.pickerErr), w))
 	}
@@ -86,7 +91,7 @@ func (m model) dashboardView() string {
 
 	var bottom []string
 	if m.inputMode != "" {
-		bottom = append(bottom, cut(boldStyle.Render(string(m.inputMode)+"> ")+string(m.input)+cursorStyle.Render("█"), w),
+		bottom = append(bottom, m.inputLine(),
 			keyBar(w, "enter", "send", "esc", "cancel"))
 	} else {
 		bottom = append(bottom, keyBar(w, "f", "try fix", "p", "try polish", "↑↓", "select", "m", "models", "q", "quit"))
@@ -107,11 +112,24 @@ func (m model) dashboardView() string {
 
 	all := append(top, mid...)
 	if m.height > 0 {
+		// Fill or cut to the screen height, so the key bar stays at the bottom.
 		for len(all)+len(bottom) < m.height {
 			all = append(all, "")
 		}
+		all = all[:max(min(len(all), m.height-len(bottom)), 0)]
 	}
 	return strings.Join(append(all, bottom...), "\n")
+}
+
+// inputLine shows the try-it box on one line: line breaks as ⏎, and the
+// end of a long text, where the typing happens.
+func (m model) inputLine() string {
+	prefix := boldStyle.Render(string(m.inputMode) + "> ")
+	text := strings.NewReplacer("\r\n", "⏎", "\n", "⏎", "\r", "⏎").Replace(string(m.input))
+	if avail := m.width - ansi.StringWidth(prefix) - 1; m.width > 0 && ansi.StringWidth(text) > avail {
+		text = ansi.TruncateLeft(text, ansi.StringWidth(text)-avail+1, "…")
+	}
+	return cut(prefix+text+cursorStyle.Render("█"), m.width)
 }
 
 func (m model) eventList(events []server.Event, rows int) []string {
@@ -119,12 +137,13 @@ func (m model) eventList(events []server.Event, rows int) []string {
 		return []string{dimStyle.Render("  none yet: press f, or use the Quick Action")}
 	}
 	// Keep the selection in view.
-	start := max(0, min(m.selected-rows/2, len(events)-rows))
+	sel := selectedIndex(events, m.selectedID)
+	start := max(0, min(sel-rows/2, len(events)-rows))
 	var out []string
 	for i := start; i < len(events) && len(out) < rows; i++ {
 		e := events[i]
 		line := fmt.Sprintf("%s  %-4s %-6s %5d ms  %s", e.Start.Format("15:04:05"), e.ID, e.Mode, e.Duration.Milliseconds(), eventSummary(e))
-		if i == m.selected {
+		if i == sel {
 			out = append(out, cut(cursorStyle.Render("▸ ")+line, m.width))
 		} else {
 			out = append(out, cut("  "+line, m.width))
@@ -148,10 +167,11 @@ func eventSummary(e server.Event) string {
 }
 
 func (m model) diffView(events []server.Event, rows int) []string {
-	if m.selected < 0 || m.selected >= len(events) {
+	sel := selectedIndex(events, m.selectedID)
+	if sel < 0 {
 		return nil
 	}
-	e := events[m.selected]
+	e := events[sel]
 	out := []string{boldStyle.Render("Changes in " + e.ID)}
 	var body string
 	switch {
