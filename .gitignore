@@ -1,0 +1,14 @@
+# Build output
+/dist/
+
+# llama.cpp checkout and build
+/third_party/
+
+# Model files
+*.gguf
+/models/
+
+# Personal style examples for polish mode
+/style.md
+
+.DS_Store
