@@ -33,6 +33,38 @@ func TestRunClientKeepsTextOnFailure(t *testing.T) {
 	}
 }
 
+func TestRunClientKeepsLargeTextWhole(t *testing.T) {
+	text := strings.Repeat("teh é ", 20_000) // over MaxText, with multi-byte letters
+	var out, errOut bytes.Buffer
+	code := runClient("fix", []string{"-url", "http://127.0.0.1:1"}, strings.NewReader(text), &out, &errOut)
+	if code != 1 || out.String() != text || !strings.Contains(errOut.String(), "larger than") {
+		t.Errorf("exit %d, %d of %d bytes back, err %q", code, out.Len(), len(text), errOut.String())
+	}
+}
+
+func TestRunClientKeepsTextOnServerError(t *testing.T) {
+	ts := httptest.NewServer((&server.Server{Engine: &engine.Switch{}}).Handler()) // no engine: 503
+	defer ts.Close()
+	var out, errOut bytes.Buffer
+	code := runClient("polish", []string{"-url", ts.URL}, strings.NewReader("teh end\n"), &out, &errOut)
+	if code != 1 || out.String() != "teh end\n" || !strings.Contains(errOut.String(), "no engine") {
+		t.Errorf("exit %d, out %q, err %q", code, out.String(), errOut.String())
+	}
+}
+
+func TestBridgeFailedStartKeepsEngine(t *testing.T) {
+	b := newBridge(t)
+	if err := b.Start(tui.Choice{Fake: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Start(tui.Choice{Model: filepath.Join(b.modelsDir, "missing.gguf")}); err == nil {
+		t.Fatal("start with a missing llama-server: want error")
+	}
+	if b.sw.Name() != "fake" || !b.state.Status().Ready {
+		t.Errorf("a failed start stopped the running engine: %s, %+v", b.sw.Name(), b.state.Status())
+	}
+}
+
 func newBridge(t *testing.T) *bridge {
 	t.Helper()
 	return &bridge{

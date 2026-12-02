@@ -180,7 +180,9 @@ func (s *Server) maxFixChange() float64 {
 }
 
 func readText(r *http.Request) (string, error) {
-	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, MaxText+1024))
+	// JSON escaping can make the body up to 6 times the text ("<" is
+	// "\u003c"); the text itself is checked against MaxText below.
+	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 6*MaxText+1024))
 	if err != nil {
 		return "", err
 	}

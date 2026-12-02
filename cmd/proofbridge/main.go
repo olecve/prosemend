@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/olecve/proofbridge/internal/client"
@@ -52,12 +53,20 @@ func runClient(mode string, args []string, stdin io.Reader, stdout, stderr io.Wr
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	in, err := io.ReadAll(io.LimitReader(stdin, server.MaxText+1))
+	// Read all of stdin, even past the server's limit: on failure the whole
+	// text must go back out unchanged.
+	in, err := io.ReadAll(stdin)
+	text := string(in)
 	if err != nil {
+		_, _ = io.WriteString(stdout, text)
 		fmt.Fprintln(stderr, "proofbridge: reading stdin:", err)
 		return 1
 	}
-	text := string(in)
+	if len(in) > server.MaxText {
+		_, _ = io.WriteString(stdout, text)
+		fmt.Fprintf(stderr, "proofbridge: text is larger than %d KB; kept it unchanged\n", server.MaxText>>10)
+		return 1
+	}
 	m, _ := engine.ParseMode(mode)
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
@@ -140,13 +149,16 @@ func runServer(args []string) error {
 	return tui.Run(tui.Options{Backend: b, State: state, Version: version, Start: start})
 }
 
-// runPlain starts the engine and prints log lines until interrupted.
+// runPlain starts the engine and prints log lines until interrupted. It
+// catches the signals a terminal or a service manager sends, so the deferred
+// Stop always stops llama-server.
 func runPlain(b *bridge, state *tui.State, c tui.Choice) error {
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(sig)
 	if err := b.Start(c); err != nil {
 		return err
 	}
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, os.Interrupt)
 	printed := 0
 	t := time.NewTicker(200 * time.Millisecond)
 	defer t.Stop()

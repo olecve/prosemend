@@ -97,6 +97,7 @@ func TestBadRequests(t *testing.T) {
 		{"empty", "/fix", "text/plain", "  \n", 400},
 		{"bad json", "/fix", "application/json", "{", 400},
 		{"too big", "/fix", "text/plain", strings.Repeat("a", MaxText+1), 413},
+		{"too big json", "/fix", "application/json", `{"text":"` + strings.Repeat("a", MaxText+1) + `"}`, 413},
 		{"unknown mode", "/rewrite", "text/plain", "x", 404},
 	}
 	for _, c := range cases {
@@ -107,6 +108,21 @@ func TestBadRequests(t *testing.T) {
 		if c.code != 404 && out["error"] == nil {
 			t.Errorf("%s: no error message", c.name)
 		}
+	}
+}
+
+// JSON escaping grows a text: "<" becomes "\u003c". A text under the limit
+// must still be accepted.
+func TestJSONEscapedTextUnderLimit(t *testing.T) {
+	ts := newTest(t, &Server{Engine: engine.Fake{}})
+	text := strings.Repeat("a<b\n", (MaxText-100)/4)
+	body, err := json.Marshal(Request{Text: text})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out := post(t, ts.URL+"/fix", "application/json", string(body))
+	if code != 200 || out["text"] != text {
+		t.Errorf("HTTP %d for a %d-byte text in a %d-byte body: %v", code, len(text), len(body), out["error"])
 	}
 }
 
