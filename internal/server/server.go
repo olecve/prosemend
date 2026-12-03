@@ -77,10 +77,19 @@ type Server struct {
 	MaxFixChange float64
 	// OnEvent, if set, is called after every correction request.
 	OnEvent func(Event)
+	// Timeout bounds one correction, so a stuck engine cannot hold the
+	// queue forever. 0 means DefaultTimeout.
+	Timeout time.Duration
 
-	mu  sync.Mutex // one correction at a time; a local model has one GPU
-	seq atomic.Int64
+	// slot lets one correction run at a time (a local model has one GPU).
+	// Unlike a mutex, waiting for it ends when the client hangs up.
+	slotOnce sync.Once
+	slot     chan struct{}
+	seq      atomic.Int64
 }
+
+// DefaultTimeout is the default Server.Timeout.
+const DefaultTimeout = 2 * time.Minute
 
 // Handler returns the API's routes.
 func (s *Server) Handler() http.Handler {
@@ -136,8 +145,19 @@ func (s *Server) correct(mode engine.Mode) http.HandlerFunc {
 }
 
 func (s *Server) run(ctx context.Context, mode engine.Mode, text string) (Response, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.slotOnce.Do(func() { s.slot = make(chan struct{}, 1) })
+	select {
+	case s.slot <- struct{}{}:
+		defer func() { <-s.slot }()
+	case <-ctx.Done():
+		return Response{}, ctx.Err()
+	}
+	timeout := s.Timeout
+	if timeout <= 0 {
+		timeout = DefaultTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 
 	ev := Event{ID: fmt.Sprintf("r%d", s.seq.Add(1)), Mode: mode, Start: time.Now(), Input: text}
 	defer func() {

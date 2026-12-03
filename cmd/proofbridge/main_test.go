@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -124,4 +125,44 @@ func TestBridgeTryLogsUnreachableServer(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Errorf("no error logged: %+v", b.state.Logs())
+}
+
+func TestRunClientKeepsTextOnBadFlagsAndBadUTF8(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := runClient("fix", []string{"-timeout", "60"}, strings.NewReader("teh end"), &out, &errOut); code == 0 || out.String() != "teh end" {
+		t.Errorf("bad flag: exit %d, out %q", code, out.String())
+	}
+	bad := "caf\xe9 teh"
+	out.Reset()
+	if code := runClient("fix", []string{"-url", "http://127.0.0.1:1"}, strings.NewReader(bad), &out, &errOut); code != 1 || out.String() != bad {
+		t.Errorf("invalid UTF-8: exit %d, out %q", code, out.String())
+	}
+}
+
+// failWriter fails every write, like a closed stdout.
+type failWriter struct{}
+
+func (failWriter) Write([]byte) (int, error) { return 0, errors.New("closed") }
+
+func TestRunClientReportsWriteFailure(t *testing.T) {
+	ts := httptest.NewServer((&server.Server{Engine: engine.Fake{}}).Handler())
+	defer ts.Close()
+	var errOut bytes.Buffer
+	if code := runClient("fix", []string{"-url", ts.URL}, strings.NewReader("teh"), failWriter{}, &errOut); code == 0 {
+		t.Error("exit 0 although the answer could not be written")
+	}
+}
+
+func TestBridgeCloseRefusesLaterStarts(t *testing.T) {
+	b := newBridge(t)
+	if err := b.Start(tui.Choice{Fake: true}); err != nil {
+		t.Fatal(err)
+	}
+	b.Close()
+	if b.sw.Get() != nil {
+		t.Error("Close left the engine running")
+	}
+	if err := b.Start(tui.Choice{Fake: true}); err == nil || b.sw.Get() != nil {
+		t.Errorf("Start after Close: err %v, engine %v", err, b.sw.Get())
+	}
 }

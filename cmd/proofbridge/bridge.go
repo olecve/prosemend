@@ -27,10 +27,15 @@ type bridge struct {
 	state     *tui.State
 	sw        *engine.Switch
 
-	mu      sync.Mutex
-	proc    *llama.Process
-	cancel  context.CancelFunc // stops the current watch goroutine
-	watched sync.WaitGroup
+	// starting is held for a whole Start, and by Close, so a Start that is
+	// still running when proofbridge quits finishes before the final Stop
+	// and its llama-server is stopped too.
+	starting sync.Mutex
+	mu       sync.Mutex
+	closed   bool // set by Close; Start refuses after it
+	proc     *llama.Process
+	cancel   context.CancelFunc // stops the current watch goroutine
+	watched  sync.WaitGroup
 }
 
 func (b *bridge) Addr() string      { return b.addr }
@@ -63,6 +68,14 @@ func (b *bridge) Models() []tui.ModelFile {
 // choice first, so a model that cannot start leaves the running engine
 // alone.
 func (b *bridge) Start(c tui.Choice) error {
+	b.starting.Lock()
+	defer b.starting.Unlock()
+	b.mu.Lock()
+	closed := b.closed
+	b.mu.Unlock()
+	if closed {
+		return errors.New("proofbridge is quitting")
+	}
 	if c.Fake {
 		b.Stop()
 		b.sw.Set(engine.Fake{Delay: 150 * time.Millisecond})
@@ -83,11 +96,17 @@ func (b *bridge) Start(c tui.Choice) error {
 	if err != nil {
 		return fmt.Errorf("finding a free port for llama-server: %w", err)
 	}
-	proc := &llama.Process{Bin: bin, Model: c.Model, Port: port, ContextSize: b.ctxSize}
+	// A fresh key per llama-server: if another program ever takes its port,
+	// requests fail instead of handing that program the user's text.
+	key, err := llama.NewAPIKey()
+	if err != nil {
+		return err
+	}
+	proc := &llama.Process{Bin: bin, Model: c.Model, Port: port, ContextSize: b.ctxSize, APIKey: key}
 	if err := proc.Start(); err != nil {
 		return err
 	}
-	eng := &engine.Llama{BaseURL: proc.URL(), Model: filepath.Base(c.Model)}
+	eng := &engine.Llama{BaseURL: proc.URL(), Model: filepath.Base(c.Model), APIKey: key}
 	b.sw.Set(eng)
 	b.state.SetStatus(tui.Status{Engine: eng.Name()})
 	b.state.Logf("started llama-server on port %d with %s", port, filepath.Base(c.Model))
@@ -116,6 +135,11 @@ func (b *bridge) watch(ctx context.Context, proc *llama.Process, eng *engine.Lla
 		case <-t.C:
 		}
 		if exited, err := proc.Exited(); exited {
+			// Nothing listens on its port now, or something else might:
+			// stop sending texts there.
+			if b.sw.Get() == engine.Engine(eng) {
+				b.sw.Set(nil)
+			}
 			b.state.SetStatus(tui.Status{Engine: eng.Name(), Err: err.Error(), Detail: lastLines(proc.Tail(), 8)})
 			b.state.Errorf("%v", err)
 			return
@@ -146,6 +170,17 @@ func lastLines(lines []string, n int) []string {
 		return lines[len(lines)-n:]
 	}
 	return lines
+}
+
+// Close stops the engine for good: a Start still running finishes first,
+// and later Starts fail. proofbridge calls it on every exit.
+func (b *bridge) Close() {
+	b.mu.Lock()
+	b.closed = true
+	b.mu.Unlock()
+	b.starting.Lock()
+	defer b.starting.Unlock()
+	b.Stop()
 }
 
 // Stop removes the engine and stops llama-server, if it runs.

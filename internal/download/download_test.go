@@ -584,3 +584,40 @@ func TestARetryChecksALearnedNameAgain(t *testing.T) {
 		t.Fatal("another file was saved as model.gguf")
 	}
 }
+
+func TestFetchChecksMagic(t *testing.T) {
+	dir := t.TempDir()
+	good, _ := fileServer(t, "GGUF model data", nil, false)
+	d := &Downloader{Magic: []byte("GGUF")}
+	if _, err := d.Fetch(context.Background(), Request{URL: good.URL + "/m.gguf", Dir: dir}, nil); err != nil {
+		t.Fatalf("a GGUF file: %v", err)
+	}
+	for _, body := range []string{"", "not a model"} {
+		bad, _ := fileServer(t, body, nil, false)
+		_, err := d.Fetch(context.Background(), Request{URL: bad.URL + "/bad.gguf", Dir: dir}, nil)
+		if !errors.Is(err, ErrNotModel) {
+			t.Errorf("body %q: err = %v, want ErrNotModel", body, err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "bad.gguf")); !os.IsNotExist(err) {
+			t.Errorf("body %q: saved as a model", body)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "bad.gguf.part")); !os.IsNotExist(err) {
+			t.Errorf("body %q: .part file left behind", body)
+		}
+	}
+}
+
+func TestFetchAsksForPlainBytes(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("Accept-Encoding")
+		_, _ = w.Write([]byte("GGUF"))
+	}))
+	defer srv.Close()
+	if _, err := (&Downloader{}).Fetch(context.Background(), Request{URL: srv.URL + "/m.gguf", Dir: t.TempDir()}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got != "identity" {
+		t.Errorf("Accept-Encoding %q, want identity", got)
+	}
+}

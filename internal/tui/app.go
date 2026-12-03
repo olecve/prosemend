@@ -151,8 +151,10 @@ func (m *model) rescan(selectPath string) {
 			if _, err := os.Stat(filepath.Join(dir, c.File)); err == nil {
 				continue
 			}
-			_, err := os.Stat(filepath.Join(dir, c.File+".part"))
-			m.items = append(m.items, item{cat: c, size: c.Size, partial: err == nil})
+			// The downloader resumes only with the .part file's record.
+			_, errPart := os.Stat(filepath.Join(dir, c.File+".part"))
+			_, errMeta := os.Stat(filepath.Join(dir, c.File+".part.json"))
+			m.items = append(m.items, item{cat: c, size: c.Size, partial: errPart == nil && errMeta == nil})
 		}
 		m.items = append(m.items, item{link: true})
 	}
@@ -308,6 +310,10 @@ func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "q":
 		return m, tea.Quit
+	case "x":
+		if m.dl != nil {
+			m.dl.cancel() // the download ends with a canceled dlDoneMsg
+		}
 	case "m", "esc":
 		m.rescan("")
 		m.screen = screenPicker

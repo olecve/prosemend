@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/olecve/proofbridge/internal/engine"
 )
@@ -139,5 +140,43 @@ func TestNotReady(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != 503 {
 		t.Errorf("health without engine: HTTP %d", resp.StatusCode)
+	}
+}
+
+// blocker holds the correction slot until released.
+type blocker struct{ release chan struct{} }
+
+func (b *blocker) Name() string                 { return "blocker" }
+func (b *blocker) Health(context.Context) error { return nil }
+func (b *blocker) Correct(ctx context.Context, req engine.Request) (string, error) {
+	select {
+	case <-b.release:
+		return req.Text, nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+func TestWaitingRequestLeavesWhenClientDoes(t *testing.T) {
+	b := &blocker{release: make(chan struct{})}
+	s := &Server{Engine: b}
+	go func() { _, _ = s.run(context.Background(), engine.ModeFix, "first") }()
+	time.Sleep(50 * time.Millisecond) // the first request holds the slot
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, err := s.run(ctx, engine.ModeFix, "second"); err == nil {
+		t.Error("the second request ran while the first held the slot")
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("the waiting request took %v to give up", d)
+	}
+	close(b.release)
+}
+
+func TestCorrectionTimeout(t *testing.T) {
+	s := &Server{Engine: &blocker{release: make(chan struct{})}, Timeout: 50 * time.Millisecond}
+	if _, err := s.run(context.Background(), engine.ModeFix, "x"); err == nil {
+		t.Error("a stuck engine did not time out")
 	}
 }

@@ -30,8 +30,9 @@ func TestMain(m *testing.M) {
 func fakeServer() {
 	fs := flag.NewFlagSet("llama-server", flag.ExitOnError)
 	model := fs.String("m", "", "")
-	fs.String("host", "", "")
+	host := fs.String("host", "", "")
 	port := fs.Int("port", 0, "")
+	apiKey := fs.String("api-key", "", "")
 	fs.Int("c", 0, "")
 	fs.Int("ngl", 0, "")
 	_ = fs.Parse(os.Args[1:])
@@ -40,12 +41,18 @@ func fakeServer() {
 		os.Exit(1)
 	}
 	fmt.Println("main: server is listening")
-	srv := &http.Server{Addr: fmt.Sprintf("127.0.0.1:%d", *port), Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	// Bind to the host proofbridge asked for, so a wrong --host fails the
+	// test. Like llama-server, /health is public and the rest needs the key.
+	srv := &http.Server{Addr: fmt.Sprintf("%s:%d", *host, *port), Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/health" {
 			fmt.Fprint(w, `{"status":"ok"}`)
 			return
 		}
-		http.NotFound(w, r)
+		if *apiKey != "" && r.Header.Get("Authorization") != "Bearer "+*apiKey {
+			http.Error(w, "invalid api key", http.StatusUnauthorized)
+			return
+		}
+		fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"fixed"},"finish_reason":"stop"}]}`)
 	})}
 	go func() {
 		sig := make(chan os.Signal, 1)
@@ -75,6 +82,43 @@ func TestArgs(t *testing.T) {
 	want := []string{"-m", "m.gguf", "--host", "127.0.0.1", "--port", "1234", "-c", "4096", "-ngl", "99"}
 	if got := p.Args(); !slices.Equal(got, want) {
 		t.Errorf("Args = %q, want %q", got, want)
+	}
+	p.APIKey = "k"
+	if got := p.Args(); !slices.Equal(got, append(want, "--api-key", "k")) {
+		t.Errorf("Args with a key = %q", got)
+	}
+	k1, err1 := NewAPIKey()
+	k2, err2 := NewAPIKey()
+	if err1 != nil || err2 != nil || len(k1) != 32 || k1 == k2 {
+		t.Errorf("NewAPIKey = %q, %q", k1, k2)
+	}
+}
+
+func TestKeyIsNeededForCorrections(t *testing.T) {
+	p := fakeProcess(t, "m.gguf")
+	p.APIKey = "right"
+	if err := p.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer p.Stop(time.Second)
+	waitHealthy(t, p)
+	if _, err := (&engine.Llama{BaseURL: p.URL(), APIKey: "wrong"}).Correct(context.Background(), engine.Request{Text: "x"}); err == nil {
+		t.Error("a wrong key was accepted")
+	}
+	got, err := (&engine.Llama{BaseURL: p.URL(), APIKey: "right"}).Correct(context.Background(), engine.Request{Text: "x"})
+	if err != nil || got != "fixed" {
+		t.Errorf("with the key: %q, %v", got, err)
+	}
+}
+
+func waitHealthy(t *testing.T, p *Process) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for (&engine.Llama{BaseURL: p.URL()}).Health(context.Background()) != nil {
+		if time.Now().After(deadline) {
+			t.Fatalf("fake llama-server never became healthy; output %q", p.Tail())
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 

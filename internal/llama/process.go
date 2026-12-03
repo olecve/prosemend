@@ -4,6 +4,8 @@ package llama
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -75,6 +77,9 @@ type Process struct {
 	ContextSize int
 	// GPULayers is llama-server's -ngl. 0 means all layers (99).
 	GPULayers int
+	// APIKey, if set, is llama-server's --api-key: requests without it are
+	// refused. Make one with NewAPIKey.
+	APIKey string
 
 	mu      sync.Mutex
 	cmd     *exec.Cmd
@@ -97,13 +102,26 @@ func (p *Process) Args() []string {
 	if ngl == 0 {
 		ngl = 99
 	}
-	return []string{
+	args := []string{
 		"-m", p.Model,
 		"--host", "127.0.0.1",
 		"--port", strconv.Itoa(p.Port),
 		"-c", strconv.Itoa(ctx),
 		"-ngl", strconv.Itoa(ngl),
 	}
+	if p.APIKey != "" {
+		args = append(args, "--api-key", p.APIKey)
+	}
+	return args
+}
+
+// NewAPIKey returns a random key for one llama-server.
+func NewAPIKey() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("making an API key for llama-server: %w", err)
+	}
+	return hex.EncodeToString(b), nil
 }
 
 // Start runs llama-server. It returns once the process started, not once
@@ -117,6 +135,9 @@ func (p *Process) Start() error {
 	cmd := exec.Command(p.Bin, p.Args()...)
 	cmd.Stdout = &p.tail
 	cmd.Stderr = &p.tail
+	// If something llama-server started keeps its output open after it
+	// exits, stop waiting for that output after a while, so Stop returns.
+	cmd.WaitDelay = 3 * time.Second
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("starting llama-server: %w", err)
 	}

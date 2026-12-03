@@ -147,6 +147,14 @@ func (m model) dashboardView() string {
 		cut(m.header()+"  "+status+"  "+st.Engine, w),
 		cut(dimStyle.Render("API ")+addrStyle.Render(m.opt.Backend.Addr())+dimStyle.Render("  (POST /fix, /polish)"), w),
 	)
+	if m.dl != nil {
+		// A download started in the picker keeps running here.
+		pct := ""
+		if m.dl.total > 0 {
+			pct = fmt.Sprintf(" %d%%", m.dl.done*100/m.dl.total)
+		}
+		top = append(top, cut(warnStyle.Render("Downloading "+m.dl.name+pct)+dimStyle.Render("  (x stops it)"), w))
+	}
 	if st.Err != "" {
 		top = append(top, cut(errStyle.Render(st.Err), w))
 		for _, l := range st.Detail {

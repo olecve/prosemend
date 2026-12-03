@@ -70,6 +70,7 @@ func TestCleanAnswer(t *testing.T) {
 		{"teh\r\ncat\r\n", "the\ncat", "the\r\ncat\r\n"},
 		{"teh\r\ncat", "the\r\ncat", "the\r\ncat"},
 		{"teh cat\u00a0", "the cat", "the cat\u00a0"},
+		{"use <think>x</think> tags", "Use <think>x</think> tags", "Use <think>x</think> tags"},
 	}
 	for _, c := range cases {
 		if got := cleanAnswer(c.in, c.answer); got != c.want {
@@ -169,5 +170,40 @@ func TestLlamaErrors(t *testing.T) {
 	gone.wasReady.Store(true)
 	if err := gone.Health(context.Background()); err == nil || errors.Is(err, ErrNotReady) {
 		t.Errorf("Health after losing contact = %v, want a failure", err)
+	}
+}
+
+func TestLlamaSendsKeyAndRefusesRedirects(t *testing.T) {
+	var gotAuth []string
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("the text was sent on to %s", r.URL)
+	}))
+	defer other.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = append(gotAuth, r.Header.Get("Authorization"))
+		if r.URL.Path == "/health" {
+			return
+		}
+		http.Redirect(w, r, other.URL+"/v1/chat/completions", http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+	l := &Llama{BaseURL: srv.URL, APIKey: "k1"}
+	if err := l.Health(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Correct(context.Background(), Request{Mode: ModeFix, Text: "secret text"}); err == nil {
+		t.Error("a redirect answer was accepted")
+	}
+	for _, a := range gotAuth {
+		if a != "Bearer k1" {
+			t.Errorf("Authorization %q, want the API key", a)
+		}
+	}
+}
+
+func TestUpstreamMessageIsShortAndOneLine(t *testing.T) {
+	got := upstreamMessage("bad\nrequest: " + strings.Repeat("secret ", 100))
+	if strings.Contains(got, "\n") || len([]rune(got)) > 161 {
+		t.Errorf("upstreamMessage = %q", got)
 	}
 }

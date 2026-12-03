@@ -31,7 +31,9 @@ git -C "$SRC" checkout -q FETCH_HEAD
 GENERATOR=()
 command -v ninja >/dev/null && GENERATOR=(-G Ninja)
 
-cmake -S "$SRC" -B "$SRC/build" "${GENERATOR[@]}" \
+# ${GENERATOR[@]+...}: macOS's Bash 3.2 treats an empty array as unset
+# under set -u.
+cmake -S "$SRC" -B "$SRC/build" ${GENERATOR[@]+"${GENERATOR[@]}"} \
   -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_SHARED_LIBS=OFF \
   -DGGML_METAL=ON \

@@ -19,6 +19,12 @@ import (
 // DefaultURL is where the server listens unless -port says otherwise.
 const DefaultURL = "http://127.0.0.1:8090"
 
+// noRedirects never follows a redirect, so the user's text cannot be sent
+// on to another address.
+var noRedirects = &http.Client{
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
 // Correct sends text to baseURL's /fix or /polish route.
 func Correct(ctx context.Context, baseURL string, mode engine.Mode, text string) (server.Response, error) {
 	body, err := json.Marshal(server.Request{Text: text})
@@ -31,7 +37,7 @@ func Correct(ctx context.Context, baseURL string, mode engine.Mode, text string)
 		return server.Response{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := noRedirects.Do(req)
 	if err != nil {
 		return server.Response{}, fmt.Errorf("proofbridge is not running at %s? %w", baseURL, err)
 	}

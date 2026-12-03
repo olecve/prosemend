@@ -86,6 +86,10 @@ type Downloader struct {
 	// RetryWait is the pause before retry n (1, 2, ...); nil doubles from 2
 	// seconds up to 30. Tests shorten it.
 	RetryWait func(n int) time.Duration
+	// Magic, if set, is how every downloaded file must start ("GGUF"). A
+	// finished download that does not is deleted instead of saved, so an
+	// error page or an empty answer never shows up as a model.
+	Magic []byte
 
 	// wrapFile, if set, wraps the file being written; tests make it fail.
 	wrapFile func(io.Writer) io.Writer
@@ -266,6 +270,9 @@ func (d *Downloader) fetchOnce(ctx context.Context, req *Request, progress Progr
 		if dest != "" {
 			total := rangeTotal(resp.Header.Get("Content-Range"))
 			if total > 0 && total == have && sameVersion(meta, resp) {
+				if err := d.checkMagic(dest); err != nil {
+					return "", err
+				}
 				if err := finish(dest); err != nil {
 					return "", fmt.Errorf("the download is complete but cannot be saved: %w", err)
 				}
@@ -379,10 +386,33 @@ func (d *Downloader) fetchOnce(ctx context.Context, req *Request, progress Progr
 	if total >= 0 && w.done != total {
 		return "", retryable{err: fmt.Errorf("download incomplete: got %d of %d bytes (run it again to resume)", w.done, total)}
 	}
+	if err := d.checkMagic(dest); err != nil {
+		return "", err
+	}
 	if err := finish(dest); err != nil {
 		return "", err
 	}
 	return dest, nil
+}
+
+// checkMagic checks that dest's complete partial download starts with
+// d.Magic, and deletes it when it does not.
+func (d *Downloader) checkMagic(dest string) error {
+	if len(d.Magic) == 0 {
+		return nil
+	}
+	f, err := os.Open(dest + ".part")
+	if err != nil {
+		return err
+	}
+	head := make([]byte, len(d.Magic))
+	n, _ := io.ReadFull(f, head)
+	f.Close()
+	if string(head[:n]) != string(d.Magic) {
+		discardPart(dest)
+		return fmt.Errorf("%w: %s does not start with %q", ErrNotModel, filepath.Base(dest), d.Magic)
+	}
+	return nil
 }
 
 // get sends the download request, with a guarded range when resuming.
@@ -396,6 +426,10 @@ func (d *Downloader) get(ctx context.Context, rawURL string, have int64, meta pa
 		return nil, err
 	}
 	httpReq.Header.Set("User-Agent", "proofbridge")
+	// The plain bytes, always: with compression, a resumed range could
+	// count offsets in a different representation than the partial file.
+	// Setting the header also stops Go from asking for gzip by itself.
+	httpReq.Header.Set("Accept-Encoding", "identity")
 	if u, err := url.Parse(rawURL); err == nil {
 		host := strings.TrimPrefix(strings.ToLower(u.Host), "www.")
 		if host == "hf.co" {

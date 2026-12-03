@@ -21,7 +21,10 @@ type Llama struct {
 	BaseURL string
 	// Model is the model file's name, for Name.
 	Model string
-	// Client is used for all requests. nil means http.DefaultClient.
+	// APIKey is sent as a bearer token; llama-server was started with it.
+	APIKey string
+	// Client is used for all requests. nil means a client that does not
+	// follow redirects.
 	Client *http.Client
 
 	// wasReady is set once Health succeeded; after that, losing contact is
@@ -40,7 +43,30 @@ func (l *Llama) client() *http.Client {
 	if l.Client != nil {
 		return l.Client
 	}
-	return http.DefaultClient
+	return noRedirects
+}
+
+func (l *Llama) auth(req *http.Request) {
+	if l.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+l.APIKey)
+	}
+}
+
+// noRedirects never follows a redirect, so a request that carries the
+// user's text cannot be sent on to another address.
+var noRedirects = &http.Client{
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
+// upstreamMessage shortens an error message from llama-server to one line
+// of at most 160 characters, so that an error echoing part of the prompt
+// cannot carry the user's text into the logs.
+func upstreamMessage(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > 160 {
+		s = string(r[:160]) + "…"
+	}
+	return s
 }
 
 func (l *Llama) url(path string) string {
@@ -54,6 +80,7 @@ func (l *Llama) Health(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	l.auth(req)
 	resp, err := l.client().Do(req)
 	if err != nil {
 		if l.wasReady.Load() {
@@ -104,6 +131,7 @@ func (l *Llama) Correct(ctx context.Context, req Request) (string, error) {
 		return "", err
 	}
 	hreq.Header.Set("Content-Type", "application/json")
+	l.auth(hreq)
 	resp, err := l.client().Do(hreq)
 	if err != nil {
 		return "", fmt.Errorf("llama-server: %w", err)
@@ -117,7 +145,7 @@ func (l *Llama) Correct(ctx context.Context, req Request) (string, error) {
 	jsonErr := json.Unmarshal(raw, &out)
 	if resp.StatusCode != http.StatusOK {
 		if jsonErr == nil && out.Error != nil && out.Error.Message != "" {
-			return "", fmt.Errorf("llama-server: HTTP %d: %s", resp.StatusCode, out.Error.Message)
+			return "", fmt.Errorf("llama-server: HTTP %d: %s", resp.StatusCode, upstreamMessage(out.Error.Message))
 		}
 		return "", fmt.Errorf("llama-server: HTTP %d", resp.StatusCode)
 	}
@@ -153,7 +181,12 @@ var thinkRE = regexp.MustCompile(`(?s)<think>.*?(</think>|$)`)
 // leading and trailing whitespace and its line endings are kept, so a
 // replaced selection keeps its line breaks. An empty answer stays empty.
 func cleanAnswer(input, answer string) string {
-	answer = strings.TrimSpace(thinkRE.ReplaceAllString(answer, ""))
+	// A text that itself contains <think> (a Markdown example, say) keeps
+	// it: only blocks the model added are removed.
+	if !strings.Contains(input, "<think>") {
+		answer = thinkRE.ReplaceAllString(answer, "")
+	}
+	answer = strings.TrimSpace(answer)
 	in := strings.TrimSpace(input)
 	if len(answer) >= 2 && answer[0] == '"' && answer[len(answer)-1] == '"' &&
 		!(len(in) >= 2 && in[0] == '"' && in[len(in)-1] == '"') {

@@ -380,8 +380,12 @@ func TestPickerOffersCatalogDownloads(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(f.dir, Catalog[0].File), []byte("gguf"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(f.dir, Catalog[1].File+".part"), []byte("gg"), 0o644); err != nil {
-		t.Fatal(err)
+	// The second was stopped halfway (a .part file and its record); the
+	// third has a .part file without a record, which cannot resume.
+	for _, name := range []string{Catalog[1].File + ".part", Catalog[1].File + ".part.json", Catalog[2].File + ".part"} {
+		if err := os.WriteFile(filepath.Join(f.dir, name), []byte("gg"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	m := newDownloadModel(f, func(context.Context, string, string, func(int64, int64)) (string, error) { return "", nil })
 	s := screenText(m)
@@ -392,6 +396,9 @@ func TestPickerOffersCatalogDownloads(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Errorf("picker lacks %q:\n%s", want, s)
 		}
+	}
+	if strings.Count(s, "partly downloaded") != 1 {
+		t.Errorf("a .part file without its record is shown as resumable:\n%s", s)
 	}
 
 	// Without a download function there is no Download list.
@@ -584,5 +591,20 @@ func TestPastedLinkErrors(t *testing.T) {
 	m = next.(model)
 	if cmd != nil || m.linking || called {
 		t.Errorf("esc in the link box: cmd %v, linking %v, fetched %v", cmd != nil, m.linking, called)
+	}
+}
+
+func TestDashboardShowsAndStopsDownload(t *testing.T) {
+	f := fileBackend(t)
+	m := newDownloadModel(f, nil)
+	canceled := false
+	m.dl = &download{name: "Gemma", done: 1, total: 4, cancel: func() { canceled = true }, events: make(chan tea.Msg, 1)}
+	m.screen = screenDashboard
+	if s := screenText(m); !strings.Contains(s, "Downloading Gemma 25%") || !strings.Contains(s, "x stops it") {
+		t.Errorf("dashboard does not show the download:\n%s", s)
+	}
+	m = send(m, key("x"))
+	if !canceled {
+		t.Error("x on the dashboard did not stop the download")
 	}
 }

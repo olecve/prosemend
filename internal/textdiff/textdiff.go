@@ -123,9 +123,11 @@ var wordRE = regexp.MustCompile(`[\p{L}\p{N}'’]+`)
 
 func countWords(s string) int { return len(wordRE.FindAllStringIndex(s, -1)) }
 
-// minWords keeps short texts from looking heavily rewritten when one word
-// changes: "teh cat" to "the cat" changes half of the words.
-const minWords = 8
+// minWords keeps very short texts from looking rewritten when one article
+// is added: "saw cat" to "I saw a cat". It is small, so that a short text
+// replaced by another ("Yes please" to "No thanks") still counts as a
+// rewrite. Typo fixes do not count at all (see similar).
+const minWords = 4
 
 // ChangeRatio is how much of a was rewritten on the way to b: 0 for no
 // change, about 1 for a full rewrite. An added word counts as one change; a
@@ -175,12 +177,25 @@ func similar(a, b string) bool {
 	if a == b {
 		return true
 	}
+	// A changed number changes the meaning: 1000 and 9000 are not a typo.
+	if strings.ContainsAny(a+b, "0123456789") {
+		return false
+	}
 	ra, rb := []rune(a), []rune(b)
+	// Real words are short. A very long token is compared exactly, which
+	// also bounds editDistance's table (its size is len(a) x len(b)).
+	if len(ra) > maxTypoWord || len(rb) > maxTypoWord {
+		return false
+	}
 	if min(len(ra), len(rb)) < 4 {
 		return len(ra) == len(rb) && isSwap(ra, rb)
 	}
 	return editDistance(ra, rb) <= max(min(len(ra), len(rb))/3, 1)
 }
+
+// maxTypoWord is the longest word, in letters, that can count as a typo
+// fix.
+const maxTypoWord = 40
 
 // isSwap reports whether b is a with two neighbor letters swapped.
 func isSwap(a, b []rune) bool {

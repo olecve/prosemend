@@ -3,6 +3,7 @@ package textdiff
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func render(chunks []Chunk) string {
@@ -92,5 +93,29 @@ func TestSimilar(t *testing.T) {
 		if got := similar(c.a, c.b); got != c.want {
 			t.Errorf("similar(%q, %q) = %v", c.a, c.b, got)
 		}
+	}
+}
+
+func TestChangeRatioShortRewritesAndNumbers(t *testing.T) {
+	if r := ChangeRatio("Yes please", "No thanks"); r <= 0.3 {
+		t.Errorf("short rewrite: ratio %v, want over 0.3", r)
+	}
+	if r := ChangeRatio("saw cat", "I saw a cat"); r > 0.3 {
+		t.Errorf("two added words in a short text: ratio %v, want at most 0.3", r)
+	}
+	if r := ChangeRatio("Send 1000 units", "Send 9000 units"); r == 0 {
+		t.Error("a changed number counted as a typo fix")
+	}
+}
+
+func TestLongTokenIsComparedQuickly(t *testing.T) {
+	a := strings.Repeat("x", 32<<10)
+	b := a[:len(a)-1] + "y"
+	start := time.Now()
+	if similar(a, b) {
+		t.Error("a 32 KB token counted as a typo fix")
+	}
+	if d := time.Since(start); d > 100*time.Millisecond {
+		t.Errorf("comparing two long tokens took %v", d)
 	}
 }

@@ -15,8 +15,10 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/olecve/proofbridge/internal/client"
 	"github.com/olecve/proofbridge/internal/download"
@@ -44,40 +46,49 @@ func main() {
 }
 
 // runClient corrects stdin through a running server and writes the result
-// to stdout. On any failure it writes the input back unchanged and exits 1,
-// so a Quick Action that replaces the selection never loses text.
+// to stdout. On any failure it writes the input back unchanged, byte for
+// byte, and exits non-zero, so a Quick Action that replaces the selection
+// never loses text.
 func runClient(mode string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	// Read all of stdin first, before the flags and past the server's
+	// limit: every failure below must be able to give the whole text back.
+	in, readErr := io.ReadAll(stdin)
+	keep := func(code int, format string, a ...any) int {
+		fmt.Fprintf(stderr, "proofbridge: "+format+"\n", a...)
+		if _, err := stdout.Write(in); err != nil {
+			fmt.Fprintln(stderr, "proofbridge: writing the text back:", err)
+			return 1
+		}
+		return code
+	}
+
 	fs := flag.NewFlagSet(mode, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	url := fs.String("url", client.DefaultURL, "proofbridge server address")
 	timeout := fs.Duration("timeout", 60*time.Second, "how long to wait for the answer")
 	if err := fs.Parse(args); err != nil {
-		return 2
+		return keep(2, "bad arguments; kept the text unchanged")
 	}
-	// Read all of stdin, even past the server's limit: on failure the whole
-	// text must go back out unchanged.
-	in, err := io.ReadAll(stdin)
-	text := string(in)
-	if err != nil {
-		_, _ = io.WriteString(stdout, text)
-		fmt.Fprintln(stderr, "proofbridge: reading stdin:", err)
-		return 1
-	}
-	if len(in) > server.MaxText {
-		_, _ = io.WriteString(stdout, text)
-		fmt.Fprintf(stderr, "proofbridge: text is larger than %d KB; kept it unchanged\n", server.MaxText>>10)
-		return 1
+	switch {
+	case readErr != nil:
+		return keep(1, "reading stdin: %v", readErr)
+	case len(in) > server.MaxText:
+		return keep(1, "text is larger than %d KB; kept it unchanged", server.MaxText>>10)
+	case !utf8.Valid(in):
+		// JSON would replace the bad bytes, so the answer could not match.
+		return keep(1, "the text is not valid UTF-8; kept it unchanged")
 	}
 	m, _ := engine.ParseMode(mode)
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
-	resp, err := client.Correct(ctx, *url, m, text)
+	resp, err := client.Correct(ctx, *url, m, string(in))
 	if err != nil {
-		_, _ = io.WriteString(stdout, text)
-		fmt.Fprintln(stderr, err)
+		return keep(1, "%s", strings.TrimPrefix(err.Error(), "proofbridge: "))
+	}
+	if _, err := io.WriteString(stdout, resp.Text); err != nil {
+		fmt.Fprintln(stderr, "proofbridge: writing the answer:", err)
 		return 1
 	}
-	_, _ = io.WriteString(stdout, resp.Text)
 	if resp.Rejected {
 		fmt.Fprintln(stderr, "proofbridge: the answer changed too much for fix mode; kept the original")
 	}
@@ -127,7 +138,7 @@ func runServer(args []string) error {
 		state:     state,
 		sw:        sw,
 	}
-	defer b.Stop()
+	defer b.Close()
 
 	srv := &server.Server{
 		Engine:       sw,
@@ -147,7 +158,7 @@ func runServer(args []string) error {
 	if *plain {
 		return runPlain(b, state, *start)
 	}
-	downloader := &download.Downloader{Tokens: download.TokensFromEnv()}
+	downloader := &download.Downloader{Tokens: download.TokensFromEnv(), Magic: []byte("GGUF")}
 	fetch := func(ctx context.Context, rawURL, fileName string, progress func(done, total int64)) (string, error) {
 		return downloader.Fetch(ctx, download.Request{URL: rawURL, Dir: *modelsDir, FileName: fileName}, progress)
 	}
