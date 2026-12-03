@@ -435,7 +435,10 @@ func TestDownloadFromPicker(t *testing.T) {
 		t.Errorf("fetched %s as %s", gotURL, gotFile)
 	}
 	s := screenText(m)
-	if m.dl != nil || !strings.Contains(s, "Saved ") || !strings.Contains(s, "Press Enter to start it") {
+	// The note wraps, and a long temp folder (Windows) can put the break
+	// inside the sentence.
+	flat := strings.Join(strings.Fields(s), " ")
+	if m.dl != nil || !strings.Contains(flat, "Saved ") || !strings.Contains(flat, "Press Enter to start it") {
 		t.Errorf("after the download:\n%s", s)
 	}
 	it := m.items[m.cursor]
