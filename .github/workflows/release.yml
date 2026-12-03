@@ -1,0 +1,95 @@
+name: Release
+
+# Builds the ready-to-run packages (scripts/package.sh) on macOS:
+#   - macOS arm64:   prosemend + llama-server built here with Metal
+#   - Windows x64:   prosemend + llama.cpp's prebuilt Vulkan llama-server
+#   - Windows arm64: the same for Windows on Arm
+#
+# Pushing a tag like v0.1.0 publishes the packages as a GitHub pre-release.
+# Running it by hand (Actions → Release → Run workflow) only uploads them as
+# workflow artifacts, without a release.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version used in the package names (no release is created)
+        required: true
+        default: manual
+
+permissions:
+  contents: write # to create the release
+
+env:
+  # llama.cpp release used for all packages. The macOS build is built from
+  # this tag, the Windows builds are downloaded from it.
+  LLAMACPP_RELEASE: b12962
+
+jobs:
+  package:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Pick the version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            version="$GITHUB_REF_NAME"
+          else
+            version="$INPUT_VERSION"
+          fi
+          if ! printf '%s' "$version" | grep -Eq '^[A-Za-z0-9._-]+$'; then
+            echo "invalid version: $version"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        run: go test ./...
+
+      - name: Install build tools
+        run: brew install cmake ninja
+
+      - name: Cache llama.cpp
+        uses: actions/cache@v6
+        with:
+          path: third_party/llama.cpp
+          key: llamacpp-${{ runner.os }}-${{ runner.arch }}-${{ env.LLAMACPP_RELEASE }}-${{ hashFiles('scripts/build-llamacpp-macos.sh') }}
+
+      - name: Build llama-server for Apple Silicon
+        run: LLAMACPP_REF="$LLAMACPP_RELEASE" ./scripts/build-llamacpp-macos.sh
+
+      - name: Build packages
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          LLAMACPP_WIN_RELEASE: ${{ env.LLAMACPP_RELEASE }}
+        run: ./scripts/package.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ steps.version.outputs.version }}
+          path: |
+            dist/packages/*.zip
+            dist/packages/SHA256SUMS
+          retention-days: 30
+
+      - name: Publish pre-release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$VERSION" \
+            --prerelease \
+            --title "prosemend $VERSION" \
+            --generate-notes \
+            dist/packages/*.zip dist/packages/SHA256SUMS

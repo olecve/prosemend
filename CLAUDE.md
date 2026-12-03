@@ -1,7 +1,7 @@
 # CLAUDE.md
 
-proofbridge fixes typos, grammar and missing articles with a local model on macOS. It starts llama.cpp's
-`llama-server` as a child process and serves a small HTTP API on `127.0.0.1`; `proofbridge fix|polish` is a stdin to
+prosemend fixes typos, grammar and missing articles with a local model on macOS. It starts llama.cpp's
+`llama-server` as a child process and serves a small HTTP API on `127.0.0.1`; `prosemend fix|polish` is a stdin to
 stdout client that a macOS Quick Action calls. The design follows the sibling project `dreambridge`.
 
 User-facing docs are in `README.md`; keep it up to date when behavior, flags or setup steps change. Decisions are in
@@ -12,24 +12,25 @@ supersede it.
 
 ```sh
 make test      # go vet + go test -race ./...  (run before every commit)
-make build     # dist/proofbridge
+make build     # dist/prosemend
 make llamacpp-macos  # clone + build llama.cpp's llama-server with Metal into third_party/
-make windows   # dist/windows-{amd64,arm64}/proofbridge.exe
+make windows   # dist/windows-{amd64,arm64}/prosemend.exe
 make package   # dist/packages/*.zip: macOS (needs make llamacpp-macos) and Windows (downloads llama.cpp's release once)
-./dist/proofbridge -engine fake   # run locally, no model needed
+./dist/prosemend -engine fake   # run locally, no model needed
 ```
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `cmd/proofbridge` | Flags, `fix`/`polish` client commands, `-plain` mode; `bridge` owns the `engine.Switch` and the llama-server process and implements `tui.Backend` |
+| `cmd/prosemend` | Flags, `fix`/`polish` client commands, `-plain` mode; `bridge` owns the `engine.Switch` and the llama-server process and implements `tui.Backend` |
 | `internal/server` | The HTTP API: `/fix`, `/polish`, `/health`, the fix rewrite guard, `Event`s for the TUI |
 | `internal/client` | Calls a running server |
 | `internal/engine` | `Engine` interface, `Fake`, `Llama` (llama-server's `/v1/chat/completions`), `Switch`, prompts |
 | `internal/download` | Model downloads, ported from `dreambridge`: resume via `.part` files, retries, stall timeout, `HF_TOKEN` |
 | `internal/llama` | Finds, starts and stops `llama-server`; keeps its output tail |
 | `internal/textdiff` | Word diff and `ChangeRatio` (typo fixes do not count as rewrites) |
+| `.github/workflows/` | `ci.yml` (tests on Linux/macOS/Windows, binary artifacts), `release.yml` (zips on a `v*` tag; pin `LLAMACPP_RELEASE`) |
 | `scripts/` | `build-llamacpp-macos.sh` (static Metal build of `llama-server`), `package.sh` (macOS arm64 and Windows x64/arm64 zips) |
 | `internal/tui` | Bubble Tea UI: model picker (download catalog in `catalog.go`) and dashboard; `State` collects events, logs and status |
 

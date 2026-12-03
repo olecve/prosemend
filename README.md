@@ -1,4 +1,4 @@
-# proofbridge
+# prosemend
 
 > [!WARNING]
 > **This is a personal experiment.** It is not a product, and it may change or break at any time.
@@ -6,11 +6,11 @@
 Fix typos, grammar and missing articles with a local model. Select text in any app, press a key, and the text is
 replaced with the corrected version. Nothing leaves your Mac.
 
-`proofbridge` does not run a model itself. It starts llama.cpp's `llama-server` as a child process and talks to it
+`prosemend` does not run a model itself. It starts llama.cpp's `llama-server` as a child process and talks to it
 over HTTP, on `127.0.0.1` only.
 
 ```
-selected text ──▶ Quick Action ──▶ proofbridge fix ──HTTP──▶ proofbridge ──HTTP──▶ llama-server ──▶ GPU
+selected text ──▶ Quick Action ──▶ prosemend fix ──HTTP──▶ prosemend ──HTTP──▶ llama-server ──▶ GPU
   (hotkey)          (macOS)          (CLI client)            :8090                  (random port)   (Metal)
 ```
 
@@ -22,13 +22,13 @@ Needs Go 1.26 or newer.
 
 ```sh
 make build
-./dist/proofbridge -engine fake      # or ./dist/proofbridge and pick "Fake engine"
+./dist/prosemend -engine fake      # or ./dist/prosemend and pick "Fake engine"
 ```
 
 Press `f`, type `teh cat`, press `enter`. The dashboard shows the original with removed words in red and the fixed text with added words in green. From another terminal:
 
 ```sh
-echo "i will recieve teh parcel" | ./dist/proofbridge fix
+echo "i will recieve teh parcel" | ./dist/prosemend fix
 ```
 
 The fake engine fixes only a few known misspellings. It is for testing the whole path without a model.
@@ -37,7 +37,7 @@ The fake engine fixes only a few known misspellings. It is for testing the whole
 
 ### 1. Get `llama-server`
 
-Like `dreambridge`, proofbridge uses a llama.cpp build of its own instead of a system install
+Like `dreambridge`, prosemend uses a llama.cpp build of its own instead of a system install
 ([ADR 0006](docs/adr/0006-build-llama-server-from-source-and-ship-it.md)). Needs `git` and `cmake`
 (`brew install cmake ninja`; ninja is optional, it makes builds faster). Xcode is not needed.
 
@@ -48,15 +48,15 @@ make llamacpp-macos
 This clones llama.cpp into `third_party/` and builds `llama-server` with Metal, linked statically into one file.
 Use `LLAMACPP_REF=<tag or commit> make llamacpp-macos` to pin a version.
 
-proofbridge looks for `llama-server` in this order: `-llama-server <path>`, `third_party/llama.cpp/build/bin/`,
-`llamacpp/` next to the `proofbridge` binary (the release zip), next to the binary, then `PATH` (so
+prosemend looks for `llama-server` in this order: `-llama-server <path>`, `third_party/llama.cpp/build/bin/`,
+`llamacpp/` next to the `prosemend` binary (the release zip), next to the binary, then `PATH` (so
 `brew install llama.cpp` also works).
 
 ### 2. Run and get a model
 
 ```sh
 make build
-./dist/proofbridge
+./dist/prosemend
 ```
 
 The picker lists the models in `models/`, and under **Download** a few checked models that are not there yet
@@ -80,26 +80,26 @@ the file in `models/` yourself and press `r`. For a model that needs a Hugging F
 
 ```sh
 make llamacpp-macos
-VERSION=v0.1.0 make package     # dist/packages/proofbridge-v0.1.0-macos-arm64-metal.zip
+VERSION=v0.1.0 make package     # dist/packages/prosemend-v0.1.0-macos-arm64-metal.zip
 ```
 
-The zip holds `proofbridge`, `llamacpp/llama-server` with its license, `start.sh`, `start-fake.sh` and an empty
+The zip holds `prosemend`, `llamacpp/llama-server` with its license, `start.sh`, `start-fake.sh` and an empty
 `models/` folder. Unzip it anywhere and run `./start.sh`.
 
 ## Windows
 
 ```sh
-make windows   # dist/windows-amd64/proofbridge.exe and dist/windows-arm64/proofbridge.exe
+make windows   # dist/windows-amd64/prosemend.exe and dist/windows-arm64/prosemend.exe
 ```
 
 `make package` also builds ready-to-run Windows zips (x64 and Arm) with llama.cpp's prebuilt Vulkan
 `llama-server.exe`, which works on most GPUs. The release is pinned (`LLAMACPP_WIN_RELEASE`, default `b12962`) and
 downloaded once into `dist/cache/`. `PLATFORMS=windows make package` skips the macOS zip. Unzip and run `start.bat`.
 
-A `proofbridge.exe` built alone finds `llama-server.exe` in a `llamacpp` folder next to it, next to it, or on
-`PATH`, or takes `-llama-server`. proofbridge puts
-`llama-server.exe` in a Windows job object, so it ends when proofbridge ends, even after a crash. The Quick Action
-hotkey is macOS only; `proofbridge.exe fix` works from scripts and other hotkey tools.
+A `prosemend.exe` built alone finds `llama-server.exe` in a `llamacpp` folder next to it, next to it, or on
+`PATH`, or takes `-llama-server`. prosemend puts
+`llama-server.exe` in a Windows job object, so it ends when prosemend ends, even after a crash. The Quick Action
+hotkey is macOS only; `prosemend.exe fix` works from scripts and other hotkey tools.
 
 ## Modes
 
@@ -112,12 +112,12 @@ hotkey is macOS only; `proofbridge.exe fix` works from scripts and other hotkey 
 
 1. Open **Automator** → New Document → **Quick Action**.
 2. Set "Workflow receives current **text** in **any application**", and turn on **Output replaces selected text**.
-3. Add **Run Shell Script**: shell `/bin/zsh`, pass input **to stdin**, script: `/full/path/to/proofbridge fix`
-4. Save it as `proofbridge fix`.
-5. System Settings → Keyboard → Keyboard Shortcuts → Services → Text: give `proofbridge fix` a key, for example
+3. Add **Run Shell Script**: shell `/bin/zsh`, pass input **to stdin**, script: `/full/path/to/prosemend fix`
+4. Save it as `prosemend fix`.
+5. System Settings → Keyboard → Keyboard Shortcuts → Services → Text: give `prosemend fix` a key, for example
    `⌥⌘F`.
 
-Make a second one with `proofbridge polish` if you want it. If `proofbridge` is not running or fails, the command
+Make a second one with `prosemend polish` if you want it. If `prosemend` is not running or fails, the command
 prints the original text and exits 1, so the selection is never lost.
 
 ## API
@@ -146,14 +146,25 @@ failed.
 | `-max-fix-change` | `0.3` | rewrite guard for `fix` |
 | `-plain` | | no TUI, print logs (needs `-engine`) |
 
-`proofbridge fix|polish [-url http://127.0.0.1:8090] [-timeout 60s]` corrects stdin.
+`prosemend fix|polish [-url http://127.0.0.1:8090] [-timeout 60s]` corrects stdin.
 
 ## Development
 
 ```sh
 make test     # go vet + go test -race ./...
-make build    # dist/proofbridge
+make build    # dist/prosemend
 ```
 
 Tests need no model and no llama.cpp: the llama-server process is tested with the test binary acting as a fake
 server.
+
+## CI and releases
+
+GitHub Actions (`.github/workflows/`):
+
+- **CI** runs the tests on Linux, macOS and Windows on every push to `main` and every pull request, then builds
+  `prosemend.exe` for Windows x64 and Arm and `prosemend` for macOS Apple Silicon. Download them from the run's
+  Artifacts (kept 14 days). They do not include `llama-server`.
+- **Release** builds the ready-to-run zips (macOS arm64 with a Metal `llama-server` built on the runner, Windows x64
+  and Arm with llama.cpp's Vulkan release) and `SHA256SUMS`. Push a tag like `v0.1.0` to publish them as a
+  pre-release, or run it by hand (Actions → Release → Run workflow) to get them as artifacts only.
