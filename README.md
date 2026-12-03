@@ -92,9 +92,12 @@ The zip holds `proofbridge`, `llamacpp/llama-server` with its license, `start.sh
 make windows   # dist/windows-amd64/proofbridge.exe and dist/windows-arm64/proofbridge.exe
 ```
 
-`proofbridge.exe` needs a Windows `llama-server.exe`, for example from a
-[llama.cpp release](https://github.com/ggml-org/llama.cpp/releases) (the Vulkan build works on most GPUs). Put it in
-a `llamacpp` folder next to `proofbridge.exe`, next to it, or on `PATH`, or pass `-llama-server`. proofbridge puts
+`make package` also builds ready-to-run Windows zips (x64 and Arm) with llama.cpp's prebuilt Vulkan
+`llama-server.exe`, which works on most GPUs. The release is pinned (`LLAMACPP_WIN_RELEASE`, default `b12962`) and
+downloaded once into `dist/cache/`. `PLATFORMS=windows make package` skips the macOS zip. Unzip and run `start.bat`.
+
+A `proofbridge.exe` built alone finds `llama-server.exe` in a `llamacpp` folder next to it, next to it, or on
+`PATH`, or takes `-llama-server`. proofbridge puts
 `llama-server.exe` in a Windows job object, so it ends when proofbridge ends, even after a crash. The Quick Action
 hotkey is macOS only; `proofbridge.exe fix` works from scripts and other hotkey tools.
 

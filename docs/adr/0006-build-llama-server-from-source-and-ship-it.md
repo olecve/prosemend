@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted, partially superseded by ADR 0008 (Windows packages)
 
 ## Context and Problem Statement
 

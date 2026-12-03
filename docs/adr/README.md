@@ -9,5 +9,6 @@ Format: [MADR 4.0](https://adr.github.io/madr/). Copy [template.md](template.md)
 | [0003](0003-hotkey-through-a-macos-quick-action.md) | Hotkey Through a macOS Quick Action | Accepted | 2026-12-02 |
 | [0004](0004-fix-and-polish-modes-with-a-rewrite-guard.md) | Fix and Polish Modes with a Rewrite Guard | Accepted | 2026-12-02 |
 | [0005](0005-bring-your-own-model.md) | Bring Your Own Model | Superseded by ADR 0007 | 2026-12-02 |
-| [0006](0006-build-llama-server-from-source-and-ship-it.md) | Build llama-server from Source and Ship It | Accepted | 2026-12-02 |
+| [0006](0006-build-llama-server-from-source-and-ship-it.md) | Build llama-server from Source and Ship It | Accepted, partially superseded by ADR 0008 | 2026-12-02 |
 | [0007](0007-download-catalog-models-from-the-picker.md) | Download Catalog Models from the Picker | Accepted | 2026-12-02 |
+| [0008](0008-ship-windows-packages-with-prebuilt-llama-server.md) | Ship Windows Packages with Prebuilt llama-server | Accepted | 2026-12-03 |

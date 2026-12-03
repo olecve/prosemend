@@ -1,84 +1,185 @@
 #!/usr/bin/env bash
-# Builds a ready-to-run zip for macOS on Apple Silicon: proofbridge, the
-# llama-server from scripts/build-llamacpp-macos.sh, start scripts and
-# licenses. No model: the user puts one in the models folder.
+# Builds ready-to-run zips: proofbridge, a matching llama.cpp llama-server,
+# start scripts and licenses. No model: the picker downloads one, or the user
+# puts one in the models folder.
 #
 #   VERSION=v0.1.0 ./scripts/package.sh
 #
-# Inputs:
-#   LLAMACPP_DIR   llama.cpp checkout with build/bin/llama-server
-#                  (default: third_party/llama.cpp)
+# Packages:
+#   macos-arm64-metal    llama-server from scripts/build-llamacpp-macos.sh
+#   windows-x64-vulkan   llama.cpp's prebuilt Windows release (Vulkan: most GPUs)
+#   windows-arm64-vulkan the same for Windows on Arm
 #
-# Output: dist/packages/proofbridge-<version>-macos-arm64-metal.zip
+# Inputs:
+#   PLATFORMS              which to build (default: "macos windows")
+#   LLAMACPP_DIR           llama.cpp checkout with build/bin/llama-server
+#                          (default: third_party/llama.cpp)
+#   LLAMACPP_WIN_RELEASE   llama.cpp release tag for the Windows builds (default: b12962).
+#                          Its zips are downloaded once into dist/cache.
+#
+# Output: dist/packages/proofbridge-<version>-<platform>.zip
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 VERSION="${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
+PLATFORMS="${PLATFORMS:-macos windows}"
 LLAMACPP_DIR="${LLAMACPP_DIR:-third_party/llama.cpp}"
-BIN="$LLAMACPP_DIR/build/bin/llama-server"
+LLAMACPP_WIN_RELEASE="${LLAMACPP_WIN_RELEASE:-b12962}"
 
-if [ ! -x "$BIN" ]; then
-  echo "missing $BIN: run 'make llamacpp-macos' or set LLAMACPP_DIR" >&2
-  exit 1
-fi
-# A build from before -DLLAMA_OPENSSL=OFF, or one from another LLAMACPP_DIR,
-# may link Homebrew libraries that other Macs do not have.
-LIBS="$(otool -L "$BIN")"
-FOREIGN="$(awk 'NR > 1 && /^[[:space:]]/ && $1 !~ /^(\/usr\/lib\/|\/System\/)/ { print $1 }' <<<"$LIBS")"
-if [ -n "$FOREIGN" ]; then
-  echo "$BIN links libraries outside macOS: run 'make llamacpp-macos' again" >&2
-  echo "$FOREIGN" >&2
-  exit 1
-fi
-LLAMACPP_COMMIT="$(git -C "$LLAMACPP_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
-
-OUT=dist/packages
+# Build in a staging folder; the previous packages stay until this run has
+# built all of the new ones.
+FINAL=dist/packages
+OUT=dist/packages.tmp
+CACHE=dist/cache
 rm -rf "$OUT"
-NAME="proofbridge-$VERSION-macos-arm64-metal"
-DIR="$OUT/$NAME"
-mkdir -p "$DIR/llamacpp" "$DIR/models"
+mkdir -p "$OUT" "$CACHE"
+LDFLAGS="-s -w -X main.version=$VERSION"
+PACKAGES=()
 
-CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags "-s -w -X main.version=$VERSION" \
-  -o "$DIR/proofbridge" ./cmd/proofbridge
-cp "$BIN" "$DIR/llamacpp/llama-server"
-cp "$LLAMACPP_DIR/LICENSE" "$DIR/llamacpp/llama.cpp.txt"
-cp LICENSE "$DIR/LICENSE.txt"
-cp README.md "$DIR/README.md"
+# readme <dir> <llama.cpp version> <start command> <fake command> <unblock note>
+readme() {
+  cat > "$1/README.txt" <<TXT
+proofbridge $VERSION
+Fixes typos, grammar and missing articles with a local model. Your texts never leave this computer.
+Engine: llama.cpp llama-server $2 (in the llamacpp folder).
 
-cat > "$DIR/start.sh" <<'SH'
+QUICK START
+  1. Run $3.
+  2. Under "Download", pick a model (Gemma 3 4B instruct is the suggested one) and
+     press Enter. When it is done, press Enter again to start it. Or put any GGUF
+     model in the "models" folder.
+     The header shows "ready" when the model has loaded.
+  3. Press f, type a sentence, press Enter to try it.
+  No model yet? $4 fixes a few known typos, to test the setup.
+
+$5
+
+Full guide: README.md in this folder.
+TXT
+}
+
+# --- macOS -------------------------------------------------------------------
+mac_package() {
+  local bin="$LLAMACPP_DIR/build/bin/llama-server"
+  if [ ! -x "$bin" ]; then
+    echo "missing $bin: run 'make llamacpp-macos', set LLAMACPP_DIR, or set PLATFORMS=windows" >&2
+    exit 1
+  fi
+  # A build from before -DLLAMA_OPENSSL=OFF, or one from another LLAMACPP_DIR,
+  # may link Homebrew libraries that other Macs do not have.
+  local libs foreign
+  libs="$(otool -L "$bin")"
+  foreign="$(awk 'NR > 1 && /^[[:space:]]/ && $1 !~ /^(\/usr\/lib\/|\/System\/)/ { print $1 }' <<<"$libs")"
+  if [ -n "$foreign" ]; then
+    echo "$bin links libraries outside macOS: run 'make llamacpp-macos' again" >&2
+    echo "$foreign" >&2
+    exit 1
+  fi
+  local commit
+  commit="$(git -C "$LLAMACPP_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+
+  local dir="$OUT/proofbridge-$VERSION-macos-arm64-metal"
+  mkdir -p "$dir/llamacpp" "$dir/models"
+  CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags "$LDFLAGS" -o "$dir/proofbridge" ./cmd/proofbridge
+  cp "$bin" "$dir/llamacpp/llama-server"
+  cp "$LLAMACPP_DIR/LICENSE" "$dir/llamacpp/llama.cpp.txt"
+
+  cat > "$dir/start.sh" <<'SH'
 #!/bin/sh
 # Starts proofbridge with this folder's models and style.md, from anywhere.
 # With no arguments it shows the model picker. More flags: ./proofbridge -h
 DIR="$(cd "$(dirname "$0")" && pwd)"
 exec "$DIR/proofbridge" -models-dir "$DIR/models" -style "$DIR/style.md" "$@"
 SH
-cat > "$DIR/start-fake.sh" <<'SH'
+  cat > "$dir/start-fake.sh" <<'SH'
 #!/bin/sh
 # Starts proofbridge with the fake engine: no model, a few known typos only.
 DIR="$(cd "$(dirname "$0")" && pwd)"
 exec "$DIR/proofbridge" -engine fake "$@"
 SH
-
-sed -e "s/@VERSION@/$VERSION/" -e "s/@LLAMACPP@/$LLAMACPP_COMMIT/" > "$DIR/README.txt" <<'TXT'
-proofbridge @VERSION@
-Fixes typos, grammar and missing articles with a local model. Nothing leaves this Mac.
-Engine: llama.cpp llama-server, commit @LLAMACPP@ (in the llamacpp folder).
-
-QUICK START
-  1. Put a GGUF model in the "models" folder, for example Gemma 3 4B instruct, Q4_K_M.
-  2. Run ./start.sh in Terminal, pick the model with the arrow keys, press Enter.
-     The header shows "ready" when the model has loaded.
-  3. Press f, type a sentence, press Enter to try it.
-  No model yet? ./start-fake.sh fixes a few known typos, to test the setup.
-
-HOTKEY
-  Set up a Quick Action that runs "<this folder>/proofbridge fix", as README.md
-  describes under "Hotkey".
+  readme "$dir" "commit $commit" "./start.sh in Terminal" "./start-fake.sh" \
+"HOTKEY
+  Set up a Quick Action that runs \"<this folder>/proofbridge fix\", as README.md
+  describes under \"Hotkey\".
 
 macOS: these binaries are not signed. If macOS blocks them, run in this folder:
-    xattr -dr com.apple.quarantine .
-TXT
+    xattr -dr com.apple.quarantine ."
+  chmod +x "$dir"/*.sh "$dir/proofbridge" "$dir/llamacpp/llama-server"
+  PACKAGES+=("$dir")
+}
 
-chmod +x "$DIR"/*.sh "$DIR/proofbridge" "$DIR/llamacpp/llama-server"
-(cd "$OUT" && zip -qr "$NAME.zip" "$NAME")
-echo "Built $OUT/$NAME.zip"
+# --- Windows -----------------------------------------------------------------
+# win_package <goarch> <llama.cpp arch>
+win_package() {
+  local goarch="$1" arch="$2"
+  local zip="llama-$LLAMACPP_WIN_RELEASE-bin-win-vulkan-$arch.zip"
+  if [ ! -f "$CACHE/$zip" ]; then
+    curl -fL -o "$CACHE/$zip.part" \
+      "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMACPP_WIN_RELEASE/$zip"
+    mv "$CACHE/$zip.part" "$CACHE/$zip"
+  fi
+
+  local dir="$OUT/proofbridge-$VERSION-windows-$arch-vulkan"
+  mkdir -p "$dir/llamacpp" "$dir/models"
+  CGO_ENABLED=0 GOOS=windows GOARCH="$goarch" go build -ldflags "$LDFLAGS" -o "$dir/proofbridge.exe" ./cmd/proofbridge
+  # The release zip holds llama-server.exe and the DLLs it needs, which must
+  # stay next to it. proofbridge looks in llamacpp\ next to itself.
+  unzip -q "$CACHE/$zip" -d "$dir/llamacpp"
+  if [ ! -f "$dir/llamacpp/llama-server.exe" ]; then
+    echo "$zip has no llama-server.exe at its top level; check the release's layout" >&2
+    exit 1
+  fi
+  if [ -f "$LLAMACPP_DIR/LICENSE" ] && [ ! -f "$dir/llamacpp/LICENSE" ]; then
+    cp "$LLAMACPP_DIR/LICENSE" "$dir/llamacpp/llama.cpp.txt"
+  fi
+
+  # CRLF line endings, so Notepad and cmd.exe read them as Windows files.
+  printf '@echo off\r\nrem Starts proofbridge with this folder'"'"'s models and style.md.\r\nrem With no arguments it shows the model picker. More flags: proofbridge.exe -h\r\n"%%~dp0proofbridge.exe" -models-dir "%%~dp0models" -style "%%~dp0style.md" %%*\r\n' > "$dir/start.bat"
+  printf '@echo off\r\nrem Starts proofbridge with the fake engine: no model, a few known typos only.\r\n"%%~dp0proofbridge.exe" -engine fake %%*\r\n' > "$dir/start-fake.bat"
+  readme "$dir" "release $LLAMACPP_WIN_RELEASE, Vulkan" "start.bat (double-click it, or run it in a terminal)" "start-fake.bat" \
+"HOTKEY
+  The Quick Action hotkey is macOS only. \"proofbridge.exe fix\" reads a text on
+  stdin and prints the corrected text, for scripts and hotkey tools.
+
+GPU
+  This build uses Vulkan, which works with most NVIDIA, AMD and Intel GPUs.
+  If llama-server fails to start, update the GPU driver.
+
+Windows may warn that these files are not signed: choose \"More info\" and
+\"Run anyway\"."
+  unix2dos_file "$dir/README.txt"
+  PACKAGES+=("$dir")
+}
+
+# unix2dos_file converts a file to CRLF line endings in place.
+unix2dos_file() {
+  awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }' "$1" > "$1.tmp" && mv "$1.tmp" "$1"
+}
+
+for p in $PLATFORMS; do
+  case "$p" in
+    macos) mac_package ;;
+    windows)
+      win_package amd64 x64
+      win_package arm64 arm64
+      ;;
+    *)
+      echo "unknown platform $p (want macos or windows)" >&2
+      exit 1
+      ;;
+  esac
+done
+
+# --- Shared files ------------------------------------------------------------
+for dir in ${PACKAGES[@]+"${PACKAGES[@]}"}; do
+  cp README.md "$dir/README.md"
+  cp LICENSE "$dir/LICENSE.txt"
+  name="$(basename "$dir")"
+  (cd "$OUT" && zip -qr "$name.zip" "$name")
+done
+
+rm -rf "$FINAL"
+mv "$OUT" "$FINAL"
+for dir in ${PACKAGES[@]+"${PACKAGES[@]}"}; do
+  echo "Built $FINAL/$(basename "$dir").zip"
+done

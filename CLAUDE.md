@@ -14,7 +14,8 @@ supersede it.
 make test      # go vet + go test -race ./...  (run before every commit)
 make build     # dist/proofbridge
 make llamacpp-macos  # clone + build llama.cpp's llama-server with Metal into third_party/
-make package   # dist/packages/*.zip: proofbridge + llama-server (needs make llamacpp-macos first)
+make windows   # dist/windows-{amd64,arm64}/proofbridge.exe
+make package   # dist/packages/*.zip: macOS (needs make llamacpp-macos) and Windows (downloads llama.cpp's release once)
 ./dist/proofbridge -engine fake   # run locally, no model needed
 ```
 
@@ -29,14 +30,18 @@ make package   # dist/packages/*.zip: proofbridge + llama-server (needs make lla
 | `internal/download` | Model downloads, ported from `dreambridge`: resume via `.part` files, retries, stall timeout, `HF_TOKEN` |
 | `internal/llama` | Finds, starts and stops `llama-server`; keeps its output tail |
 | `internal/textdiff` | Word diff and `ChangeRatio` (typo fixes do not count as rewrites) |
-| `scripts/` | `build-llamacpp-macos.sh` (static Metal build of `llama-server`), `package.sh` (macOS arm64 zip) |
+| `scripts/` | `build-llamacpp-macos.sh` (static Metal build of `llama-server`), `package.sh` (macOS arm64 and Windows x64/arm64 zips) |
 | `internal/tui` | Bubble Tea UI: model picker (download catalog in `catalog.go`) and dashboard; `State` collects events, logs and status |
 
 ## Rules
 
+- **Windows:** keep it building (`make windows`, `GOOS=windows go vet ./...`). OS-specific code goes in
+  `_windows.go` / `_other.go` files, as in `internal/llama/child_*.go`.
 - **Dependencies:** Bubble Tea v2, Lip Gloss v2 and `x/ansi` for the terminal UI only. Everything else uses the
   standard library. All dependencies must be pure Go (`CGO_ENABLED=0`).
 - **Privacy:** listen on `127.0.0.1` only. Never log the texts people correct; only the TUI shows them, from memory.
+  Requests that carry a text never follow redirects, each `llama-server` gets a fresh `--api-key`, and errors from
+  `llama-server` are cut to one short line before they are logged.
 - **Never lose text:** the `fix`/`polish` client prints the input unchanged on any failure. `fix` keeps the input
   when the answer rewrites too much (ADR 0004).
 - **Network:** the only outgoing requests are model downloads the user starts in the picker (ADR 0007). The
