@@ -25,7 +25,7 @@ make build
 ./dist/proofbridge -engine fake      # or ./dist/proofbridge and pick "Fake engine"
 ```
 
-Press `f`, type `teh cat`, press `enter`. The dashboard shows the change. From another terminal:
+Press `f`, type `teh cat`, press `enter`. The dashboard shows the original with removed words in red and the fixed text with added words in green. From another terminal:
 
 ```sh
 echo "i will recieve teh parcel" | ./dist/proofbridge fix

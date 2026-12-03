@@ -16,6 +16,7 @@ import (
 	dl "github.com/olecve/proofbridge/internal/download"
 	"github.com/olecve/proofbridge/internal/engine"
 	"github.com/olecve/proofbridge/internal/server"
+	"github.com/olecve/proofbridge/internal/textdiff"
 )
 
 // fakeBackend records calls and runs Try through the real server code with
@@ -165,7 +166,7 @@ func TestTryFixShowsDiff(t *testing.T) {
 		t.Fatalf("tries = %q", f.tries)
 	}
 	s := screenText(m)
-	for _, want := range []string{"● ready", "r1", "-1 +1 words", "Changes in r1", "tehthe cat"} {
+	for _, want := range []string{"● ready", "r1", "-1 +1 words", "Changes in r1", "Original", "teh cat", "Fixed", "the cat"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("dashboard lacks %q:\n%s", want, s)
 		}
@@ -211,7 +212,7 @@ func TestRejectedFixShowsAnswer(t *testing.T) {
 		Input: "short text", Output: "short text", Rejected: true, RejectedAnswer: "long rewrite", Ratio: 0.9})
 	m = send(m, tickMsg(time.Now()))
 	s := screenText(m)
-	for _, want := range []string{"kept original (90% changed)", "changed too much", "shortlong textrewrite"} {
+	for _, want := range []string{"kept original (90% changed)", "changed too much", "Original (kept)", "short text", "Answer (not used)", "long rewrite"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("dashboard lacks %q:\n%s", want, s)
 		}
@@ -606,5 +607,27 @@ func TestDashboardShowsAndStopsDownload(t *testing.T) {
 	m = send(m, key("x"))
 	if !canceled {
 		t.Error("x on the dashboard did not stop the download")
+	}
+}
+
+func TestRenderSideHighlightsChangedWords(t *testing.T) {
+	chunks := textdiff.Words("i see cat", "I see a cat")
+	if got := ansi.Strip(renderSide(chunks, textdiff.Delete)); got != "i see cat" {
+		t.Errorf("original side = %q", got)
+	}
+	if got := ansi.Strip(renderSide(chunks, textdiff.Insert)); got != "I see a cat" {
+		t.Errorf("new side = %q", got)
+	}
+	// Only the changed words are styled, not the words around them or the
+	// spaces between them.
+	if got, want := renderSide(chunks, textdiff.Insert), insStyle.Render("I")+" see "+insStyle.Render("a")+" cat"; got != want {
+		t.Errorf("new side = %q, want %q", got, want)
+	}
+	if got, want := renderSide(chunks, textdiff.Delete), delStyle.Render("i")+" see cat"; got != want {
+		t.Errorf("original side = %q, want %q", got, want)
+	}
+	// A change of spaces only is still visible.
+	if got := ansi.Strip(renderSide(textdiff.Words("a  b", "a b"), textdiff.Delete)); !strings.Contains(got, "·") {
+		t.Errorf("space-only change hidden: %q", got)
 	}
 }

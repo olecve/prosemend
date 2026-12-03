@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -21,8 +22,9 @@ var (
 	errStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
 	addrStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
 	keyStyle    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("0")).Background(lipgloss.Color("7"))
-	delStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Strikethrough(true)
-	insStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("2")).Underline(true)
+	// Removed words in the original and added words in the new text.
+	delStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("1"))
+	insStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("2"))
 )
 
 // keyBar renders "key label" pairs on one line, cut to width.
@@ -42,33 +44,36 @@ func cut(s string, width int) string {
 	return ansi.Truncate(s, width, "…")
 }
 
-// renderDiff shows deletions struck through in red and insertions
-// underlined in green.
-func renderDiff(chunks []textdiff.Chunk) string {
+// renderSide shows one side of a diff: with textdiff.Delete, the original
+// text with its removed words highlighted; with textdiff.Insert, the new text
+// with its added words highlighted.
+func renderSide(chunks []textdiff.Chunk, side textdiff.Op) string {
+	st := insStyle
+	if side == textdiff.Delete {
+		st = delStyle
+	}
 	var b strings.Builder
 	for _, c := range chunks {
 		switch c.Op {
 		case textdiff.Equal:
 			b.WriteString(c.Text)
-		case textdiff.Delete:
-			b.WriteString(styleRuns(delStyle, c.Text))
-		case textdiff.Insert:
-			b.WriteString(styleRuns(insStyle, c.Text))
+		case side:
+			b.WriteString(highlight(st, c.Text))
 		}
 	}
 	return b.String()
 }
 
-// styleRuns styles each line of s separately, so a style never spans a
-// line break.
-func styleRuns(st lipgloss.Style, s string) string {
-	lines := strings.Split(s, "\n")
-	for i, l := range lines {
-		if l != "" {
-			lines[i] = st.Render(l)
-		}
+var nonSpace = regexp.MustCompile(`\S+`)
+
+// highlight styles each run of non-space characters in s, so the highlight
+// never covers a line break or the spaces around a word. A change that is
+// only spaces shows as a highlighted "·".
+func highlight(st lipgloss.Style, s string) string {
+	if strings.TrimSpace(s) == "" {
+		return st.Render("·")
 	}
-	return strings.Join(lines, "\n")
+	return nonSpace.ReplaceAllStringFunc(s, func(w string) string { return st.Render(w) })
 }
 
 // wrap breaks styled text into lines of at most width cells.

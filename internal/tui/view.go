@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/olecve/proofbridge/internal/engine"
 	"github.com/olecve/proofbridge/internal/server"
 	"github.com/olecve/proofbridge/internal/textdiff"
 )
@@ -258,22 +259,36 @@ func (m model) diffView(events []server.Event, rows int) []string {
 	}
 	e := events[sel]
 	out := []string{boldStyle.Render("Changes in " + e.ID)}
-	var body string
+	rows-- // the heading above
+	label := "Fixed"
+	if e.Mode == engine.ModePolish {
+		label = "Polished"
+	}
 	switch {
 	case e.Err != nil:
-		body = errStyle.Render(e.Err.Error())
+		out = append(out, cut("  "+errStyle.Render(e.Err.Error()), m.width))
+		return append(out, m.block("Original (kept)", e.Input, rows-1)...)
 	case e.Rejected:
-		body = warnStyle.Render("The answer changed too much for fix mode, so the text was kept. The answer was:") +
-			"\n" + renderDiff(textdiff.Words(e.Input, e.RejectedAnswer))
-	default:
-		body = renderDiff(textdiff.Words(e.Input, e.Output))
+		chunks := textdiff.Words(e.Input, e.RejectedAnswer)
+		out = append(out, cut("  "+warnStyle.Render("The answer changed too much for fix mode, so the original was kept."), m.width))
+		rows--
+		out = append(out, m.block("Original (kept)", renderSide(chunks, textdiff.Delete), (rows+1)/2)...)
+		return append(out, m.block("Answer (not used)", renderSide(chunks, textdiff.Insert), rows/2)...)
 	}
-	lines := wrap(body, max(m.width-2, 10))
-	if len(lines) > rows {
-		lines = append(lines[:rows-1], dimStyle.Render(fmt.Sprintf("… %d more lines", len(lines)-rows+1)))
+	chunks := textdiff.Words(e.Input, e.Output)
+	out = append(out, m.block("Original", renderSide(chunks, textdiff.Delete), (rows+1)/2)...)
+	return append(out, m.block(label, renderSide(chunks, textdiff.Insert), rows/2)...)
+}
+
+// block shows a label and a wrapped, indented text in at most rows lines.
+func (m model) block(label, text string, rows int) []string {
+	out := []string{"  " + dimStyle.Render(label)}
+	lines := wrap(text, max(m.width-4, 10))
+	if avail := max(rows-1, 1); len(lines) > avail {
+		lines = append(lines[:avail-1], dimStyle.Render(fmt.Sprintf("… %d more lines", len(lines)-avail+1)))
 	}
 	for _, l := range lines {
-		out = append(out, "  "+l)
+		out = append(out, "    "+l)
 	}
 	return out
 }
