@@ -6,7 +6,7 @@ Accepted
 
 ## Context and Problem Statement
 
-proofbridge fixes typos, grammar and missing articles in English text, locally on an Apple Silicon Mac. Missing
+prosemend fixes typos, grammar and missing articles in English text, locally on an Apple Silicon Mac. Missing
 articles ("I went to store") are the main mistake to catch, and rule-based checkers catch only some of them, so a
 small language model does the work.
 
@@ -16,41 +16,41 @@ images: a pure-Go program starts stable-diffusion.cpp's `sd-server` as a child p
 
 Decided by olecve on 2026-12-02.
 
-How should proofbridge run the language model?
+How should prosemend run the language model?
 
 ## Decision Drivers
 
-* No background service or app to install and keep running besides proofbridge itself (no Ollama)
+* No background service or app to install and keep running besides prosemend itself (no Ollama)
 * Uses the Mac's GPU (Metal), so a 3–8B model answers in a second or two
 * Runs any GGUF model, so the model can change without code changes
-* Keeps proofbridge pure Go (see [ADR 0002](0002-pure-go-with-bubble-tea.md))
+* Keeps prosemend pure Go (see [ADR 0002](0002-pure-go-with-bubble-tea.md))
 * Testable without a model
 
 ## Considered Options
 
-* `llama-server` child process, managed by proofbridge
+* `llama-server` child process, managed by prosemend
 * Ollama
-* llama.cpp linked into proofbridge through cgo
+* llama.cpp linked into prosemend through cgo
 * Apple MLX (Python `mlx-lm` or Swift)
 * Rule-based checker only (Harper or LanguageTool)
 
 ## Decision Outcome
 
-Chosen option: "`llama-server` child process, managed by proofbridge", because it is the only option that runs any
-GGUF model on Metal with nothing else installed or running, and it keeps proofbridge pure Go. It is the same pattern
+Chosen option: "`llama-server` child process, managed by prosemend", because it is the only option that runs any
+GGUF model on Metal with nothing else installed or running, and it keeps prosemend pure Go. It is the same pattern
 as `dreambridge`, so the process handling and the tests carry over.
 
 ### Consequences
 
-* Good, because proofbridge starts `llama-server` on a free port on `127.0.0.1` when a model is picked and stops it
-  on quit or on a model change. Nothing keeps running after proofbridge quits.
+* Good, because prosemend starts `llama-server` on a free port on `127.0.0.1` when a model is picked and stops it
+  on quit or on a model change. Nothing keeps running after prosemend quits.
 * Good, because `brew install llama.cpp` is enough to get `llama-server`. A local build or an explicit path also
   works (`llama.Find`).
 * Good, because the engine uses llama-server's OpenAI-compatible `/v1/chat/completions` route, which is stable and
   documented.
 * Bad, because the user still has to get `llama-server` separately. The picker marks model rows "needs
   llama-server" and explains where it looks.
-* Bad, because a crash in `llama-server` shows up only through its exit and output. proofbridge keeps the last 40
+* Bad, because a crash in `llama-server` shows up only through its exit and output. prosemend keeps the last 40
   output lines and shows the last 8 in the dashboard.
 
 ### Confirmation
@@ -63,10 +63,10 @@ as `dreambridge`, so the process handling and the tests carry over.
 
 ## Pros and Cons of the Options
 
-### `llama-server` child process, managed by proofbridge
+### `llama-server` child process, managed by prosemend
 
 * Good, because it runs any GGUF model with Metal.
-* Good, because the HTTP boundary keeps proofbridge free of cgo and lets tests use a mock server.
+* Good, because the HTTP boundary keeps prosemend free of cgo and lets tests use a mock server.
 * Good, because it reuses the `dreambridge` design the author already knows.
 * Neutral, because the model loads again on every start (a few seconds for a 4B model).
 * Bad, because `llama-server` is a separate binary to install.
@@ -76,7 +76,7 @@ as `dreambridge`, so the process handling and the tests carry over.
 * Good, because it handles model downloads and updates.
 * Bad, because it is a background service with its own model store, which the author explicitly did not want.
 
-### llama.cpp linked into proofbridge through cgo
+### llama.cpp linked into prosemend through cgo
 
 * Good, because it would give one binary with nothing else to install.
 * Bad, because cgo breaks `CGO_ENABLED=0` builds and needs the C++ toolchain and Metal build for every build.
@@ -95,7 +95,7 @@ as `dreambridge`, so the process handling and the tests carry over.
 
 ## More Information
 
-* `internal/llama/process.go`, `internal/engine/llama.go`, `cmd/proofbridge/bridge.go`
+* `internal/llama/process.go`, `internal/engine/llama.go`, `cmd/prosemend/bridge.go`
 * llama-server is started with `-m <model> --host 127.0.0.1 --port <free port> -c 4096 -ngl 99`.
-* Revisit when a GGUF model that proofbridge needs does not run in `llama-server`, or when a Harper-style rule
+* Revisit when a GGUF model that prosemend needs does not run in `llama-server`, or when a Harper-style rule
   engine catches missing articles well enough to drop the model for `fix`.

@@ -12,7 +12,7 @@ more by design. Small models sometimes rewrite even when told only to fix.
 
 Decided by olecve on 2026-12-02.
 
-How should proofbridge separate safe fixes from rewrites, and stop a model from rewriting when only a fix was asked?
+How should prosemend separate safe fixes from rewrites, and stop a model from rewriting when only a fix was asked?
 
 ## Decision Drivers
 

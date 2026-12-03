@@ -425,7 +425,7 @@ func (d *Downloader) get(ctx context.Context, rawURL string, have int64, meta pa
 	if err != nil {
 		return nil, err
 	}
-	httpReq.Header.Set("User-Agent", "proofbridge")
+	httpReq.Header.Set("User-Agent", "prosemend")
 	// The plain bytes, always: with compression, a resumed range could
 	// count offsets in a different representation than the partial file.
 	// Setting the header also stops Go from asking for gzip by itself.

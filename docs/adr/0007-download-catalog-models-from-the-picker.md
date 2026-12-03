@@ -15,7 +15,7 @@ This supersedes ADR 0005.
 
 Decided by olecve on 2026-12-02.
 
-How does a user get a model into proofbridge without searching for one?
+How does a user get a model into prosemend without searching for one?
 
 ## Decision Drivers
 
@@ -42,7 +42,7 @@ and the downloader is already tested for resuming, retries and stalls.
   file. When done, the cursor is on the new model.
 * Good, because `internal/download` is `dreambridge`'s package cut down to `.gguf` files and Hugging Face
   (`HF_TOKEN`). Its tests came with it.
-* Bad, because proofbridge now makes outgoing requests. They happen only when the user starts a download, and they
+* Bad, because prosemend now makes outgoing requests. They happen only when the user starts a download, and they
   carry no user text.
 * Bad, because the catalog's URLs and sizes can go stale; each entry must be checked with `curl -sIL` when added.
 
@@ -53,7 +53,7 @@ and the downloader is already tested for resuming, retries and stalls.
   download through the picker, progress view, stop and resume, failure, and catalog entry checks.
 * The three catalog URLs answered `HTTP 200` to `curl -sIL` without a token on 2026-12-02, with sizes
   2,489,757,856 (Gemma 3 4B), 2,019,377,696 (Llama 3.2 3B) and 806,058,240 (Gemma 3 1B) bytes.
-* Not yet confirmed: a real download, and that each catalog model corrects text well in proofbridge.
+* Not yet confirmed: a real download, and that each catalog model corrects text well in prosemend.
 
 ## Pros and Cons of the Options
 
@@ -65,12 +65,12 @@ and the downloader is already tested for resuming, retries and stalls.
 
 ### Keep bringing your own model (ADR 0005)
 
-* Good, because proofbridge makes no network requests.
+* Good, because prosemend makes no network requests.
 * Bad, because the user has to find a GGUF file that works, which the author did not want.
 
 ### Let `llama-server` download the model (`-hf <repo>`)
 
-* Good, because it needs no download code in proofbridge.
+* Good, because it needs no download code in prosemend.
 * Bad, because the model lands in llama.cpp's cache, outside `models/`, and the picker cannot show progress.
 * Bad, because the build turns OpenSSL off ([ADR 0006](0006-build-llama-server-from-source-and-ship-it.md)), so
   that `llama-server` most likely cannot fetch from Hugging Face over HTTPS (not tested).

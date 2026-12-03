@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/olecve/proofbridge/internal/engine"
+	"github.com/olecve/prosemend/internal/engine"
 )
 
 // rewriter answers with a fixed text, whatever the request.

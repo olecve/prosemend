@@ -53,8 +53,8 @@ type jobObjectExtendedLimitInformation struct {
 // The job object code is ported from dreambridge (cmd/dreambridge/child_windows.go).
 
 // ownChild puts the started process in a job object that kills it when the
-// job's last handle closes. proofbridge keeps the handle open, so Windows
-// ends llama-server whenever proofbridge exits, even after a crash or when the
+// job's last handle closes. prosemend keeps the handle open, so Windows
+// ends llama-server whenever prosemend exits, even after a crash or when the
 // console window is closed. The returned function closes the handle.
 func ownChild(cmd *exec.Cmd) (func(), error) {
 	job, _, err := procCreateJobObjectW.Call(0, 0)

@@ -1,4 +1,4 @@
-module github.com/olecve/proofbridge
+module github.com/olecve/prosemend
 
 go 1.26.0
 

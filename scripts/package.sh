@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds ready-to-run zips: proofbridge, a matching llama.cpp llama-server,
+# Builds ready-to-run zips: prosemend, a matching llama.cpp llama-server,
 # start scripts and licenses. No model: the picker downloads one, or the user
 # puts one in the models folder.
 #
@@ -17,7 +17,7 @@
 #   LLAMACPP_WIN_RELEASE   llama.cpp release tag for the Windows builds (default: b12962).
 #                          Its zips are downloaded once into dist/cache.
 #
-# Output: dist/packages/proofbridge-<version>-<platform>.zip
+# Output: dist/packages/prosemend-<version>-<platform>.zip and SHA256SUMS
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -39,7 +39,7 @@ PACKAGES=()
 # readme <dir> <llama.cpp version> <start command> <fake command> <unblock note>
 readme() {
   cat > "$1/README.txt" <<TXT
-proofbridge $VERSION
+prosemend $VERSION
 Fixes typos, grammar and missing articles with a local model. Your texts never leave this computer.
 Engine: llama.cpp llama-server $2 (in the llamacpp folder).
 
@@ -78,33 +78,33 @@ mac_package() {
   local commit
   commit="$(git -C "$LLAMACPP_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 
-  local dir="$OUT/proofbridge-$VERSION-macos-arm64-metal"
+  local dir="$OUT/prosemend-$VERSION-macos-arm64-metal"
   mkdir -p "$dir/llamacpp" "$dir/models"
-  CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags "$LDFLAGS" -o "$dir/proofbridge" ./cmd/proofbridge
+  CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags "$LDFLAGS" -o "$dir/prosemend" ./cmd/prosemend
   cp "$bin" "$dir/llamacpp/llama-server"
   cp "$LLAMACPP_DIR/LICENSE" "$dir/llamacpp/llama.cpp.txt"
 
   cat > "$dir/start.sh" <<'SH'
 #!/bin/sh
-# Starts proofbridge with this folder's models and style.md, from anywhere.
-# With no arguments it shows the model picker. More flags: ./proofbridge -h
+# Starts prosemend with this folder's models and style.md, from anywhere.
+# With no arguments it shows the model picker. More flags: ./prosemend -h
 DIR="$(cd "$(dirname "$0")" && pwd)"
-exec "$DIR/proofbridge" -models-dir "$DIR/models" -style "$DIR/style.md" "$@"
+exec "$DIR/prosemend" -models-dir "$DIR/models" -style "$DIR/style.md" "$@"
 SH
   cat > "$dir/start-fake.sh" <<'SH'
 #!/bin/sh
-# Starts proofbridge with the fake engine: no model, a few known typos only.
+# Starts prosemend with the fake engine: no model, a few known typos only.
 DIR="$(cd "$(dirname "$0")" && pwd)"
-exec "$DIR/proofbridge" -engine fake "$@"
+exec "$DIR/prosemend" -engine fake "$@"
 SH
   readme "$dir" "commit $commit" "./start.sh in Terminal" "./start-fake.sh" \
 "HOTKEY
-  Set up a Quick Action that runs \"<this folder>/proofbridge fix\", as README.md
+  Set up a Quick Action that runs \"<this folder>/prosemend fix\", as README.md
   describes under \"Hotkey\".
 
 macOS: these binaries are not signed. If macOS blocks them, run in this folder:
     xattr -dr com.apple.quarantine ."
-  chmod +x "$dir"/*.sh "$dir/proofbridge" "$dir/llamacpp/llama-server"
+  chmod +x "$dir"/*.sh "$dir/prosemend" "$dir/llamacpp/llama-server"
   PACKAGES+=("$dir")
 }
 
@@ -119,11 +119,11 @@ win_package() {
     mv "$CACHE/$zip.part" "$CACHE/$zip"
   fi
 
-  local dir="$OUT/proofbridge-$VERSION-windows-$arch-vulkan"
+  local dir="$OUT/prosemend-$VERSION-windows-$arch-vulkan"
   mkdir -p "$dir/llamacpp" "$dir/models"
-  CGO_ENABLED=0 GOOS=windows GOARCH="$goarch" go build -ldflags "$LDFLAGS" -o "$dir/proofbridge.exe" ./cmd/proofbridge
+  CGO_ENABLED=0 GOOS=windows GOARCH="$goarch" go build -ldflags "$LDFLAGS" -o "$dir/prosemend.exe" ./cmd/prosemend
   # The release zip holds llama-server.exe and the DLLs it needs, which must
-  # stay next to it. proofbridge looks in llamacpp\ next to itself.
+  # stay next to it. prosemend looks in llamacpp\ next to itself.
   unzip -q "$CACHE/$zip" -d "$dir/llamacpp"
   if [ ! -f "$dir/llamacpp/llama-server.exe" ]; then
     echo "$zip has no llama-server.exe at its top level; check the release's layout" >&2
@@ -134,11 +134,11 @@ win_package() {
   fi
 
   # CRLF line endings, so Notepad and cmd.exe read them as Windows files.
-  printf '@echo off\r\nrem Starts proofbridge with this folder'"'"'s models and style.md.\r\nrem With no arguments it shows the model picker. More flags: proofbridge.exe -h\r\n"%%~dp0proofbridge.exe" -models-dir "%%~dp0models" -style "%%~dp0style.md" %%*\r\n' > "$dir/start.bat"
-  printf '@echo off\r\nrem Starts proofbridge with the fake engine: no model, a few known typos only.\r\n"%%~dp0proofbridge.exe" -engine fake %%*\r\n' > "$dir/start-fake.bat"
+  printf '@echo off\r\nrem Starts prosemend with this folder'"'"'s models and style.md.\r\nrem With no arguments it shows the model picker. More flags: prosemend.exe -h\r\n"%%~dp0prosemend.exe" -models-dir "%%~dp0models" -style "%%~dp0style.md" %%*\r\n' > "$dir/start.bat"
+  printf '@echo off\r\nrem Starts prosemend with the fake engine: no model, a few known typos only.\r\n"%%~dp0prosemend.exe" -engine fake %%*\r\n' > "$dir/start-fake.bat"
   readme "$dir" "release $LLAMACPP_WIN_RELEASE, Vulkan" "start.bat (double-click it, or run it in a terminal)" "start-fake.bat" \
 "HOTKEY
-  The Quick Action hotkey is macOS only. \"proofbridge.exe fix\" reads a text on
+  The Quick Action hotkey is macOS only. \"prosemend.exe fix\" reads a text on
   stdin and prints the corrected text, for scripts and hotkey tools.
 
 GPU
@@ -175,8 +175,11 @@ for dir in ${PACKAGES[@]+"${PACKAGES[@]}"}; do
   cp README.md "$dir/README.md"
   cp LICENSE "$dir/LICENSE.txt"
   name="$(basename "$dir")"
-  (cd "$OUT" && zip -qr "$name.zip" "$name")
+  (cd "$OUT" && zip -qry "$name.zip" "$name")
 done
+if [ ${#PACKAGES[@]} -gt 0 ]; then
+  (cd "$OUT" && shasum -a 256 ./*.zip | sed 's#  \./#  #' > SHA256SUMS)
+fi
 
 rm -rf "$FINAL"
 mv "$OUT" "$FINAL"

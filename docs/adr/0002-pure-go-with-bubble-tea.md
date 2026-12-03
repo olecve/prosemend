@@ -6,13 +6,13 @@ Accepted
 
 ## Context and Problem Statement
 
-proofbridge needs a small program that manages the model process ([ADR 0001](0001-run-the-model-in-a-llama-server-child-process.md)),
+prosemend needs a small program that manages the model process ([ADR 0001](0001-run-the-model-in-a-llama-server-child-process.md)),
 serves a local API, and shows what it is doing: which model runs, recent corrections, and what changed. The author
 asked for "something similar to `dreambridge`", which is a pure-Go program with a Bubble Tea v2 terminal UI.
 
 Decided by olecve on 2026-12-02.
 
-What language and UI should proofbridge use?
+What language and UI should prosemend use?
 
 ## Decision Drivers
 
@@ -40,7 +40,7 @@ binary with `CGO_ENABLED=0`, and its UI is tested by sending messages to `Update
   tests use a fake backend.
 * Bad, because a terminal UI has no global hotkey. That part is solved outside the program
   ([ADR 0003](0003-hotkey-through-a-macos-quick-action.md)).
-* Bad, because proofbridge has to be started in a terminal and kept open, unlike a menu-bar app.
+* Bad, because prosemend has to be started in a terminal and kept open, unlike a menu-bar app.
 
 ### Confirmation
 

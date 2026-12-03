@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/olecve/proofbridge/internal/engine"
-	"github.com/olecve/proofbridge/internal/server"
+	"github.com/olecve/prosemend/internal/engine"
+	"github.com/olecve/prosemend/internal/server"
 )
 
 func TestCorrect(t *testing.T) {

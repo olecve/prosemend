@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/olecve/proofbridge/internal/client"
-	"github.com/olecve/proofbridge/internal/engine"
-	"github.com/olecve/proofbridge/internal/llama"
-	"github.com/olecve/proofbridge/internal/tui"
+	"github.com/olecve/prosemend/internal/client"
+	"github.com/olecve/prosemend/internal/engine"
+	"github.com/olecve/prosemend/internal/llama"
+	"github.com/olecve/prosemend/internal/tui"
 )
 
 // bridge owns the engine switch and the llama-server child process, and
@@ -28,7 +28,7 @@ type bridge struct {
 	sw        *engine.Switch
 
 	// starting is held for a whole Start, and by Close, so a Start that is
-	// still running when proofbridge quits finishes before the final Stop
+	// still running when prosemend quits finishes before the final Stop
 	// and its llama-server is stopped too.
 	starting sync.Mutex
 	mu       sync.Mutex
@@ -74,7 +74,7 @@ func (b *bridge) Start(c tui.Choice) error {
 	closed := b.closed
 	b.mu.Unlock()
 	if closed {
-		return errors.New("proofbridge is quitting")
+		return errors.New("prosemend is quitting")
 	}
 	if c.Fake {
 		b.Stop()
@@ -173,7 +173,7 @@ func lastLines(lines []string, n int) []string {
 }
 
 // Close stops the engine for good: a Start still running finishes first,
-// and later Starts fail. proofbridge calls it on every exit.
+// and later Starts fail. prosemend calls it on every exit.
 func (b *bridge) Close() {
 	b.mu.Lock()
 	b.closed = true
@@ -204,12 +204,12 @@ func (b *bridge) Stop() {
 // Try sends text through the API in the background. The server records the
 // result as an event, including engine errors; only errors from before the
 // server (it cannot be reached) are logged here. Server errors start with
-// "proofbridge: ".
+// "prosemend: ".
 func (b *bridge) Try(mode engine.Mode, text string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		if _, err := client.Correct(ctx, b.addr, mode, text); err != nil && !strings.Contains(err.Error(), "proofbridge: ") {
+		if _, err := client.Correct(ctx, b.addr, mode, text); err != nil && !strings.Contains(err.Error(), "prosemend: ") {
 			b.state.Errorf("try %s: %v", mode, err)
 		}
 	}()

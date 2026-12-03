@@ -8,7 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/olecve/proofbridge/internal/textdiff"
+	"github.com/olecve/prosemend/internal/textdiff"
 )
 
 // ANSI 16-color palette numbers, so the UI follows the terminal's theme.

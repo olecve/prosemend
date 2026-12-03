@@ -9,11 +9,11 @@
 # ggml embeds the Metal shader source and compiles it at startup.
 #
 # Output: $LLAMACPP_DIR/build/bin/llama-server (default third_party/llama.cpp),
-# where proofbridge finds it without flags. It is linked statically and
-# without OpenSSL (proofbridge talks to it over plain HTTP on 127.0.0.1), so
+# where prosemend finds it without flags. It is linked statically and
+# without OpenSSL (prosemend talks to it over plain HTTP on 127.0.0.1), so
 # it needs only macOS system libraries and the one file can be copied next to
-# proofbridge (scripts/package.sh does that). The prebuilt web chat UI is not
-# fetched: proofbridge does not use it.
+# prosemend (scripts/package.sh does that). The prebuilt web chat UI is not
+# fetched: prosemend does not use it.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

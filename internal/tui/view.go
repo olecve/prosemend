@@ -9,9 +9,9 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/olecve/proofbridge/internal/engine"
-	"github.com/olecve/proofbridge/internal/server"
-	"github.com/olecve/proofbridge/internal/textdiff"
+	"github.com/olecve/prosemend/internal/engine"
+	"github.com/olecve/prosemend/internal/server"
+	"github.com/olecve/prosemend/internal/textdiff"
 )
 
 func (m model) View() tea.View {
@@ -27,7 +27,7 @@ func (m model) View() tea.View {
 }
 
 func (m model) header() string {
-	return titleStyle.Render("proofbridge") + dimStyle.Render(" "+m.opt.Version)
+	return titleStyle.Render("prosemend") + dimStyle.Render(" "+m.opt.Version)
 }
 
 func (m model) pickerView() string {

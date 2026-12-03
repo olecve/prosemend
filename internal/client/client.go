@@ -1,4 +1,4 @@
-// Package client calls a running proofbridge server. The CLI's fix and
+// Package client calls a running prosemend server. The CLI's fix and
 // polish commands and the TUI's try-it box use it.
 package client
 
@@ -12,8 +12,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/olecve/proofbridge/internal/engine"
-	"github.com/olecve/proofbridge/internal/server"
+	"github.com/olecve/prosemend/internal/engine"
+	"github.com/olecve/prosemend/internal/server"
 )
 
 // DefaultURL is where the server listens unless -port says otherwise.
@@ -39,7 +39,7 @@ func Correct(ctx context.Context, baseURL string, mode engine.Mode, text string)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := noRedirects.Do(req)
 	if err != nil {
-		return server.Response{}, fmt.Errorf("proofbridge is not running at %s? %w", baseURL, err)
+		return server.Response{}, fmt.Errorf("prosemend is not running at %s? %w", baseURL, err)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -49,16 +49,16 @@ func Correct(ctx context.Context, baseURL string, mode engine.Mode, text string)
 	if resp.StatusCode != http.StatusOK {
 		var e server.ErrorResponse
 		if json.Unmarshal(raw, &e) == nil && e.Error != "" {
-			return server.Response{}, fmt.Errorf("proofbridge: %s", e.Error)
+			return server.Response{}, fmt.Errorf("prosemend: %s", e.Error)
 		}
-		return server.Response{}, fmt.Errorf("proofbridge: HTTP %d", resp.StatusCode)
+		return server.Response{}, fmt.Errorf("prosemend: HTTP %d", resp.StatusCode)
 	}
 	var out server.Response
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return server.Response{}, fmt.Errorf("proofbridge: unexpected answer: %w", err)
+		return server.Response{}, fmt.Errorf("prosemend: unexpected answer: %w", err)
 	}
 	if out.Text == "" {
-		return server.Response{}, errors.New("proofbridge: empty answer")
+		return server.Response{}, errors.New("prosemend: empty answer")
 	}
 	return out, nil
 }

@@ -141,8 +141,8 @@ func (p *Process) Start() error {
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("starting llama-server: %w", err)
 	}
-	// On Windows, tie llama-server's life to proofbridge's, so it ends even
-	// when proofbridge crashes or its console window is closed.
+	// On Windows, tie llama-server's life to prosemend's, so it ends even
+	// when prosemend crashes or its console window is closed.
 	release, err := ownChild(cmd)
 	if err != nil {
 		_ = cmd.Process.Kill()

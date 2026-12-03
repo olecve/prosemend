@@ -1,4 +1,4 @@
-// Package tui is proofbridge's terminal UI: a model picker, then a
+// Package tui is prosemend's terminal UI: a model picker, then a
 // dashboard with the engine's status, recent corrections and their diffs.
 package tui
 
@@ -13,9 +13,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	dl "github.com/olecve/proofbridge/internal/download"
-	"github.com/olecve/proofbridge/internal/engine"
-	"github.com/olecve/proofbridge/internal/server"
+	dl "github.com/olecve/prosemend/internal/download"
+	"github.com/olecve/prosemend/internal/engine"
+	"github.com/olecve/prosemend/internal/server"
 )
 
 // Options configure the UI.

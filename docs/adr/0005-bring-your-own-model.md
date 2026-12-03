@@ -6,17 +6,17 @@ Superseded by ADR 0007
 
 ## Context and Problem Statement
 
-`dreambridge` has a model catalog and a downloader with resume, Hugging Face and Civitai support. proofbridge needs
+`dreambridge` has a model catalog and a downloader with resume, Hugging Face and Civitai support. prosemend needs
 one small text model. When the scaffold was built, the author asked not to download any models "or anything".
 
 Decided by olecve on 2026-12-02.
 
-How does a model get into proofbridge?
+How does a model get into prosemend?
 
 ## Decision Drivers
 
 * Keep the first version small
-* No network access from proofbridge
+* No network access from prosemend
 * Any GGUF model can be tried
 
 ## Considered Options
@@ -31,14 +31,14 @@ tried. The README suggests Gemma 3 4B instruct, Q4_K_M (about 2.5 GB), as a star
 
 ### Consequences
 
-* Good, because proofbridge makes no outgoing network requests at all.
+* Good, because prosemend makes no outgoing network requests at all.
 * Good, because the picker lists every `.gguf` file in `-models-dir` with its size, and `r` rescans.
 * Bad, because the user finds and downloads the model by hand.
-* Bad, because the suggested default model is not yet tested in proofbridge.
+* Bad, because the suggested default model is not yet tested in prosemend.
 
 ### Confirmation
 
-* `cmd/proofbridge/main_test.go` checks that `Models` lists `.gguf` files only, sorted, with sizes.
+* `cmd/prosemend/main_test.go` checks that `Models` lists `.gguf` files only, sorted, with sizes.
 * `internal/tui/app_test.go` checks the "No models yet" hint.
 
 ## Pros and Cons of the Options

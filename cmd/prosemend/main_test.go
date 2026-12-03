@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/olecve/proofbridge/internal/engine"
-	"github.com/olecve/proofbridge/internal/server"
-	"github.com/olecve/proofbridge/internal/tui"
+	"github.com/olecve/prosemend/internal/engine"
+	"github.com/olecve/prosemend/internal/server"
+	"github.com/olecve/prosemend/internal/tui"
 )
 
 func TestRunClient(t *testing.T) {

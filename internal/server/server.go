@@ -1,4 +1,4 @@
-// Package server is proofbridge's HTTP API: POST /fix and /polish take a
+// Package server is prosemend's HTTP API: POST /fix and /polish take a
 // text and return the corrected text; GET /health reports the engine.
 package server
 
@@ -15,8 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/olecve/proofbridge/internal/engine"
-	"github.com/olecve/proofbridge/internal/textdiff"
+	"github.com/olecve/prosemend/internal/engine"
+	"github.com/olecve/prosemend/internal/textdiff"
 )
 
 // MaxText is the largest text accepted, in bytes.

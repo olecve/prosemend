@@ -1,6 +1,6 @@
-// Command proofbridge fixes typos, grammar and missing articles with a
+// Command prosemend fixes typos, grammar and missing articles with a
 // local model. Run it with no command to start the server and the terminal
-// UI; run "proofbridge fix" or "proofbridge polish" to correct stdin
+// UI; run "prosemend fix" or "prosemend polish" to correct stdin
 // through a running server (the macOS Quick Action does this).
 package main
 
@@ -20,11 +20,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/olecve/proofbridge/internal/client"
-	"github.com/olecve/proofbridge/internal/download"
-	"github.com/olecve/proofbridge/internal/engine"
-	"github.com/olecve/proofbridge/internal/server"
-	"github.com/olecve/proofbridge/internal/tui"
+	"github.com/olecve/prosemend/internal/client"
+	"github.com/olecve/prosemend/internal/download"
+	"github.com/olecve/prosemend/internal/engine"
+	"github.com/olecve/prosemend/internal/server"
+	"github.com/olecve/prosemend/internal/tui"
 )
 
 var version = "dev"
@@ -35,12 +35,12 @@ func main() {
 		case "fix", "polish":
 			os.Exit(runClient(os.Args[1], os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
 		case "version", "-version", "--version":
-			fmt.Println("proofbridge", version)
+			fmt.Println("prosemend", version)
 			return
 		}
 	}
 	if err := runServer(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "proofbridge:", err)
+		fmt.Fprintln(os.Stderr, "prosemend:", err)
 		os.Exit(1)
 	}
 }
@@ -54,9 +54,9 @@ func runClient(mode string, args []string, stdin io.Reader, stdout, stderr io.Wr
 	// limit: every failure below must be able to give the whole text back.
 	in, readErr := io.ReadAll(stdin)
 	keep := func(code int, format string, a ...any) int {
-		fmt.Fprintf(stderr, "proofbridge: "+format+"\n", a...)
+		fmt.Fprintf(stderr, "prosemend: "+format+"\n", a...)
 		if _, err := stdout.Write(in); err != nil {
-			fmt.Fprintln(stderr, "proofbridge: writing the text back:", err)
+			fmt.Fprintln(stderr, "prosemend: writing the text back:", err)
 			return 1
 		}
 		return code
@@ -64,7 +64,7 @@ func runClient(mode string, args []string, stdin io.Reader, stdout, stderr io.Wr
 
 	fs := flag.NewFlagSet(mode, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	url := fs.String("url", client.DefaultURL, "proofbridge server address")
+	url := fs.String("url", client.DefaultURL, "prosemend server address")
 	timeout := fs.Duration("timeout", 60*time.Second, "how long to wait for the answer")
 	if err := fs.Parse(args); err != nil {
 		return keep(2, "bad arguments; kept the text unchanged")
@@ -83,20 +83,20 @@ func runClient(mode string, args []string, stdin io.Reader, stdout, stderr io.Wr
 	defer cancel()
 	resp, err := client.Correct(ctx, *url, m, string(in))
 	if err != nil {
-		return keep(1, "%s", strings.TrimPrefix(err.Error(), "proofbridge: "))
+		return keep(1, "%s", strings.TrimPrefix(err.Error(), "prosemend: "))
 	}
 	if _, err := io.WriteString(stdout, resp.Text); err != nil {
-		fmt.Fprintln(stderr, "proofbridge: writing the answer:", err)
+		fmt.Fprintln(stderr, "prosemend: writing the answer:", err)
 		return 1
 	}
 	if resp.Rejected {
-		fmt.Fprintln(stderr, "proofbridge: the answer changed too much for fix mode; kept the original")
+		fmt.Fprintln(stderr, "prosemend: the answer changed too much for fix mode; kept the original")
 	}
 	return 0
 }
 
 func runServer(args []string) error {
-	fs := flag.NewFlagSet("proofbridge", flag.ContinueOnError)
+	fs := flag.NewFlagSet("prosemend", flag.ContinueOnError)
 	port := fs.Int("port", 8090, "API port on 127.0.0.1")
 	engineName := fs.String("engine", "", "start this engine without the picker: fake or llama")
 	modelPath := fs.String("model", "", "model file for -engine llama")
@@ -148,7 +148,7 @@ func runServer(args []string) error {
 	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		return fmt.Errorf("cannot listen on %s (is proofbridge already running?): %w", addr, err)
+		return fmt.Errorf("cannot listen on %s (is prosemend already running?): %w", addr, err)
 	}
 	httpSrv := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = httpSrv.Serve(ln) }()

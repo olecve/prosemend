@@ -13,7 +13,7 @@ from source with `make sdcpp-macos`, and its release zips carry `sd-server` next
 
 Decided by olecve on 2026-12-02.
 
-Where does proofbridge get `llama-server` from?
+Where does prosemend get `llama-server` from?
 
 ## Decision Drivers
 
@@ -39,7 +39,7 @@ Chosen option: "Build from source into `third_party/`, and ship the binary in a 
   with Metal, and links it statically (`-DBUILD_SHARED_LIBS=OFF`), so it is one file with no `.dylib` files to
   copy.
 * Good, because `make package` (`scripts/package.sh`) makes
-  `proofbridge-<version>-macos-arm64-metal.zip` with `proofbridge`, `llamacpp/llama-server`, llama.cpp's license,
+  `prosemend-<version>-macos-arm64-metal.zip` with `prosemend`, `llamacpp/llama-server`, llama.cpp's license,
   start scripts and an empty `models/` folder. `llama.Find` looks in `llamacpp/` next to the binary.
 * Good, because Homebrew still works: `llama.Find` falls back to `PATH`.
 * Bad, because building needs `git`, `cmake` and the Command Line Tools.
@@ -56,7 +56,7 @@ Chosen option: "Build from source into `third_party/`, and ship the binary in a 
   older build that links OpenSSL is not packaged.
 * `make llamacpp-macos` was run on 2026-12-02 (llama.cpp commit `89a6a47`), from a clean build folder. `otool -L`
   lists only `/usr/lib` and `/System` libraries.
-* proofbridge started that `llama-server` and reported its exit (`llama-server exited: exit status 1`) for an
+* prosemend started that `llama-server` and reported its exit (`llama-server exited: exit status 1`) for an
   invalid model file.
 * Not yet confirmed: `/health` and a correction with a real model.
 
@@ -71,7 +71,7 @@ Chosen option: "Build from source into `third_party/`, and ship the binary in a 
 ### Homebrew's `llama.cpp` package
 
 * Good, because it is one command and Homebrew updates it.
-* Bad, because it is a system install outside the project folder, and its version changes under proofbridge.
+* Bad, because it is a system install outside the project folder, and its version changes under prosemend.
 
 ### Download a prebuilt binary from llama.cpp's GitHub releases
 
@@ -82,13 +82,13 @@ Chosen option: "Build from source into `third_party/`, and ship the binary in a 
 ## More Information
 
 * The first real build linked Homebrew's OpenSSL (`/opt/homebrew/opt/openssl@4/lib/libssl.4.dylib`), so the zip
-  would have failed on a Mac without that package. The script now passes `-DLLAMA_OPENSSL=OFF`; proofbridge talks
+  would have failed on a Mac without that package. The script now passes `-DLLAMA_OPENSSL=OFF`; prosemend talks
   to `llama-server` over plain HTTP on `127.0.0.1`, so HTTPS is not needed.
 * The script also passes `-DLLAMA_USE_PREBUILT_UI=OFF`. With the default (`ON`), the build downloads llama.cpp's
-  web chat UI, which proofbridge does not use. Without it the build embeds no UI (`UI: embedded 0 assets`) and
+  web chat UI, which prosemend does not use. Without it the build embeds no UI (`UI: embedded 0 assets`) and
   the binary is 21.9 MB.
 
-* Unlike `dreambridge`, there is no Windows or Intel package and no update script: proofbridge targets Apple
+* Unlike `dreambridge`, there is no Windows or Intel package and no update script: prosemend targets Apple
   Silicon Macs only for now.
 * Revisit when llama.cpp's static build stops working on macOS, or when a second platform is needed; then compare
   with downloading prebuilt release archives, as `dreambridge` does for Windows.

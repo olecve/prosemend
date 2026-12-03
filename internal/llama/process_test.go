@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/olecve/proofbridge/internal/engine"
+	"github.com/olecve/prosemend/internal/engine"
 )
 
 // The test binary doubles as a fake llama-server: with FAKE_LLAMA_SERVER
@@ -41,7 +41,7 @@ func fakeServer() {
 		os.Exit(1)
 	}
 	fmt.Println("main: server is listening")
-	// Bind to the host proofbridge asked for, so a wrong --host fails the
+	// Bind to the host prosemend asked for, so a wrong --host fails the
 	// test. Like llama-server, /health is public and the rest needs the key.
 	srv := &http.Server{Addr: fmt.Sprintf("%s:%d", *host, *port), Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/health" {

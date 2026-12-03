@@ -13,10 +13,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	dl "github.com/olecve/proofbridge/internal/download"
-	"github.com/olecve/proofbridge/internal/engine"
-	"github.com/olecve/proofbridge/internal/server"
-	"github.com/olecve/proofbridge/internal/textdiff"
+	dl "github.com/olecve/prosemend/internal/download"
+	"github.com/olecve/prosemend/internal/engine"
+	"github.com/olecve/prosemend/internal/server"
+	"github.com/olecve/prosemend/internal/textdiff"
 )
 
 // fakeBackend records calls and runs Try through the real server code with

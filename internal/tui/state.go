@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/olecve/proofbridge/internal/engine"
-	"github.com/olecve/proofbridge/internal/server"
+	"github.com/olecve/prosemend/internal/engine"
+	"github.com/olecve/prosemend/internal/server"
 )
 
 // ModelFile is a .gguf file in the models folder.
