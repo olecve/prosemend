@@ -162,9 +162,12 @@ server.
 
 GitHub Actions (`.github/workflows/`):
 
-- **CI** runs the tests on Linux, macOS and Windows on every push to `main` and every pull request, then builds
+- **CI** runs the tests on Linux and Windows on every push to `main` and every pull request, then builds
   `prosemend.exe` for Windows x64 and Arm and `prosemend` for macOS Apple Silicon. Download them from the run's
   Artifacts (kept 14 days). They do not include `llama-server`.
-- **Release** builds the ready-to-run zips (macOS arm64 with a Metal `llama-server` built on the runner, Windows x64
-  and Arm with llama.cpp's Vulkan release) and `SHA256SUMS`. Push a tag like `v0.1.0` to publish them as a
-  pre-release, or run it by hand (Actions → Release → Run workflow) to get them as artifacts only.
+- **Release** builds the ready-to-run Windows zips (x64 and Arm, with llama.cpp's Vulkan `llama-server.exe`) and
+  `SHA256SUMS` on Linux. Push a tag like `v0.1.0` to publish them as a pre-release, or run it by hand (Actions →
+  Release → Run workflow) to get them as artifacts only.
+- Neither uses a macOS runner: those queue for a long time. Test on the Mac with `make test`, and build the macOS
+  zip with `make llamacpp-macos && make package`; to add it to a release, `gh release upload <tag>
+  dist/packages/*macos*.zip`.

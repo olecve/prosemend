@@ -30,7 +30,7 @@ make package   # dist/packages/*.zip: macOS (needs make llamacpp-macos) and Wind
 | `internal/download` | Model downloads, ported from `dreambridge`: resume via `.part` files, retries, stall timeout, `HF_TOKEN` |
 | `internal/llama` | Finds, starts and stops `llama-server`; keeps its output tail |
 | `internal/textdiff` | Word diff and `ChangeRatio` (typo fixes do not count as rewrites) |
-| `.github/workflows/` | `ci.yml` (tests on Linux/macOS/Windows, binary artifacts), `release.yml` (zips on a `v*` tag; pin `LLAMACPP_RELEASE`) |
+| `.github/workflows/` | `ci.yml` (tests on Linux/Windows, binary artifacts), `release.yml` (Windows zips on a `v*` tag; pin `LLAMACPP_RELEASE`). No macOS runners (long queues): `make test` locally before pushing |
 | `scripts/` | `build-llamacpp-macos.sh` (static Metal build of `llama-server`), `package.sh` (macOS arm64 and Windows x64/arm64 zips) |
 | `internal/tui` | Bubble Tea UI: model picker (download catalog in `catalog.go`) and dashboard; `State` collects events, logs and status |
 

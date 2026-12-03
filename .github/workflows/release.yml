@@ -1,9 +1,10 @@
 name: Release
 
-# Builds the ready-to-run packages (scripts/package.sh) on macOS:
-#   - macOS arm64:   prosemend + llama-server built here with Metal
+# Builds the ready-to-run Windows packages (scripts/package.sh) on Linux:
 #   - Windows x64:   prosemend + llama.cpp's prebuilt Vulkan llama-server
 #   - Windows arm64: the same for Windows on Arm
+# The macOS zip is built locally (make llamacpp-macos && make package):
+# macOS runners queue for long, and that build needs one.
 #
 # Pushing a tag like v0.1.0 publishes the packages as a GitHub pre-release.
 # Running it by hand (Actions → Release → Run workflow) only uploads them as
@@ -23,13 +24,12 @@ permissions:
   contents: write # to create the release
 
 env:
-  # llama.cpp release used for all packages. The macOS build is built from
-  # this tag, the Windows builds are downloaded from it.
+  # llama.cpp release whose Windows builds go into the packages.
   LLAMACPP_RELEASE: b12962
 
 jobs:
   package:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
@@ -56,21 +56,10 @@ jobs:
       - name: Test
         run: go test ./...
 
-      - name: Install build tools
-        run: brew install cmake ninja
-
-      - name: Cache llama.cpp
-        uses: actions/cache@v6
-        with:
-          path: third_party/llama.cpp
-          key: llamacpp-${{ runner.os }}-${{ runner.arch }}-${{ env.LLAMACPP_RELEASE }}-${{ hashFiles('scripts/build-llamacpp-macos.sh') }}
-
-      - name: Build llama-server for Apple Silicon
-        run: LLAMACPP_REF="$LLAMACPP_RELEASE" ./scripts/build-llamacpp-macos.sh
-
       - name: Build packages
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          PLATFORMS: windows
           LLAMACPP_WIN_RELEASE: ${{ env.LLAMACPP_RELEASE }}
         run: ./scripts/package.sh
 
