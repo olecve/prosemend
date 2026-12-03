@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,13 +28,14 @@ func Find(explicit string) (string, error) {
 		}
 		return explicit, nil
 	}
+	name := binaryName()
 	var candidates []string
-	candidates = append(candidates, filepath.Join("third_party", "llama.cpp", "build", "bin", "llama-server"))
+	candidates = append(candidates, filepath.Join("third_party", "llama.cpp", "build", "bin", name))
 	if exe, err := os.Executable(); err == nil {
 		dir := filepath.Dir(exe)
 		candidates = append(candidates,
-			filepath.Join(dir, "llamacpp", "llama-server"),
-			filepath.Join(dir, "llama-server"))
+			filepath.Join(dir, "llamacpp", name),
+			filepath.Join(dir, name))
 	}
 	for _, c := range candidates {
 		if st, err := os.Stat(c); err == nil && !st.IsDir() {
@@ -44,6 +46,14 @@ func Find(explicit string) (string, error) {
 		return p, nil
 	}
 	return "", errors.New("llama-server not found: run make llamacpp-macos, or pass -llama-server, or put it on PATH")
+}
+
+// binaryName is llama-server's file name on this OS.
+func binaryName() string {
+	if runtime.GOOS == "windows" {
+		return "llama-server.exe"
+	}
+	return "llama-server"
 }
 
 // FreePort returns a TCP port on 127.0.0.1 that is free right now.
@@ -68,6 +78,7 @@ type Process struct {
 
 	mu      sync.Mutex
 	cmd     *exec.Cmd
+	release func() // closes the Windows job object; a no-op elsewhere
 	done    chan struct{}
 	waitErr error
 	tail    tail
@@ -109,10 +120,19 @@ func (p *Process) Start() error {
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("starting llama-server: %w", err)
 	}
-	p.cmd = cmd
+	// On Windows, tie llama-server's life to proofbridge's, so it ends even
+	// when proofbridge crashes or its console window is closed.
+	release, err := ownChild(cmd)
+	if err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return fmt.Errorf("starting llama-server: %w", err)
+	}
+	p.cmd, p.release = cmd, release
 	p.done = make(chan struct{})
 	go func() {
 		err := cmd.Wait()
+		release()
 		p.mu.Lock()
 		p.waitErr = err
 		p.mu.Unlock()
@@ -143,7 +163,7 @@ func (p *Process) Exited() (bool, error) {
 }
 
 // Stop asks llama-server to quit and kills it if it does not within
-// timeout.
+// timeout. On Windows, asking is not possible, so it is killed at once.
 func (p *Process) Stop(timeout time.Duration) {
 	p.mu.Lock()
 	cmd, done := p.cmd, p.done
@@ -151,7 +171,9 @@ func (p *Process) Stop(timeout time.Duration) {
 	if cmd == nil {
 		return
 	}
-	_ = cmd.Process.Signal(os.Interrupt)
+	if err := interrupt(cmd.Process); err != nil {
+		_ = cmd.Process.Kill()
+	}
 	select {
 	case <-done:
 	case <-time.After(timeout):

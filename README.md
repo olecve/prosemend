@@ -86,6 +86,18 @@ VERSION=v0.1.0 make package     # dist/packages/proofbridge-v0.1.0-macos-arm64-m
 The zip holds `proofbridge`, `llamacpp/llama-server` with its license, `start.sh`, `start-fake.sh` and an empty
 `models/` folder. Unzip it anywhere and run `./start.sh`.
 
+## Windows
+
+```sh
+make windows   # dist/windows-amd64/proofbridge.exe and dist/windows-arm64/proofbridge.exe
+```
+
+`proofbridge.exe` needs a Windows `llama-server.exe`, for example from a
+[llama.cpp release](https://github.com/ggml-org/llama.cpp/releases) (the Vulkan build works on most GPUs). Put it in
+a `llamacpp` folder next to `proofbridge.exe`, next to it, or on `PATH`, or pass `-llama-server`. proofbridge puts
+`llama-server.exe` in a Windows job object, so it ends when proofbridge ends, even after a crash. The Quick Action
+hotkey is macOS only; `proofbridge.exe fix` works from scripts and other hotkey tools.
+
 ## Modes
 
 | Mode | Route | What it does |
