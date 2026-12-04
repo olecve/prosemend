@@ -62,7 +62,9 @@ func TestFixJSONAndPlain(t *testing.T) {
 	if code != 200 || out["text"] != "no typos here" || out["changed"] != false {
 		t.Errorf("plain fix: %d %v", code, out)
 	}
-	if len(events) != 2 || events[0].ID != "r1" || events[1].ID != "r2" || events[0].Output != "the cat" {
+	// Each request reports twice: running, then finished.
+	if len(events) != 4 || !events[0].Running || events[1].Running || events[0].ID != "r1" || events[1].ID != "r1" ||
+		events[2].ID != "r2" || events[1].Output != "the cat" || events[0].Input != "teh cat" {
 		t.Errorf("events = %+v", events)
 	}
 }
@@ -172,6 +174,30 @@ func TestWaitingRequestLeavesWhenClientDoes(t *testing.T) {
 		t.Errorf("the waiting request took %v to give up", d)
 	}
 	close(b.release)
+}
+
+func TestWaitingRequestShowsAndEnds(t *testing.T) {
+	b := &blocker{release: make(chan struct{})}
+	var mu sync.Mutex
+	var events []Event
+	s := &Server{Engine: b, OnEvent: func(e Event) { mu.Lock(); events = append(events, e); mu.Unlock() }}
+	go func() { _, _ = s.run(context.Background(), engine.ModeFix, "first") }()
+	time.Sleep(50 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	_, _ = s.run(ctx, engine.ModeFix, "second") // waits for the slot, then gives up
+	close(b.release)
+	mu.Lock()
+	defer mu.Unlock()
+	var second []Event
+	for _, e := range events {
+		if e.Input == "second" {
+			second = append(second, e)
+		}
+	}
+	if len(second) != 2 || !second[0].Running || second[1].Running || second[1].Err == nil {
+		t.Errorf("the waiting request's events = %+v", second)
+	}
 }
 
 func TestCorrectionTimeout(t *testing.T) {

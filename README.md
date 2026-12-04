@@ -118,7 +118,9 @@ hotkey is macOS only; `prosemend.exe fix` works from scripts and other hotkey to
 - **Header:** the second line starts with where the model runs and the RAM `llama-server` uses, like
   `GPU 35/35 layers  RAM 2.61 GB`, from the line `llama-server` prints while loading. `CPU only` (in yellow, also in the log) means it found no usable GPU and
   is slow; on Windows, update the GPU driver.
-- **Recent requests:** the time and the generation speed in tokens per second, as `llama-server` reports it.
+- **Recent requests:** each request shows as `running…` from the moment it arrives (from `f`/`p` or the Quick
+  Action), with its time counting up, then the result, the time and the generation speed in tokens per second, as
+  `llama-server` reports it.
 - **Changes:** the original with removed words in red and struck through, the fixed text with added words in green
   and underlined, and, for a
   reasoning model (one that thinks before it answers), its reasoning. Gemma and Llama models answer directly and

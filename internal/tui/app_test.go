@@ -825,3 +825,26 @@ func TestPromptScrollStopsAtTheEnd(t *testing.T) {
 		t.Errorf("after 200 downs the scroll is %d, after one up %d", end, m.promptScroll)
 	}
 }
+
+func TestRunningRequestShowsUntilItEnds(t *testing.T) {
+	f := &fakeBackend{}
+	m := newTestModel(f, &Choice{Fake: true})
+	start := time.Now().Add(-1500 * time.Millisecond)
+	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Start: start, Input: "teh cat", Running: true})
+	m = send(m, tickMsg(time.Now()))
+	s := screenText(m)
+	for _, want := range []string{"running…", "working on it", "teh cat"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("running request lacks %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "    0 ms") {
+		t.Errorf("a running request shows 0 ms:\n%s", s)
+	}
+	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Start: start, Duration: time.Second, Input: "teh cat", Output: "the cat"})
+	m = send(m, tickMsg(time.Now()))
+	s = screenText(m)
+	if strings.Contains(s, "running…") || !strings.Contains(s, "-1 +1 words") || len(f.state.Events()) != 1 {
+		t.Errorf("after it ended (%d events):\n%s", len(f.state.Events()), s)
+	}
+}

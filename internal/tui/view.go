@@ -263,7 +263,11 @@ func (m model) eventList(events []server.Event, rows int) []string {
 		if e.TokensPerSec > 0 {
 			speed = fmt.Sprintf("%4.0f tok/s", e.TokensPerSec)
 		}
-		line := fmt.Sprintf("%s  %-4s %-6s %5d ms %s  %s", e.Start.Format("15:04:05"), e.ID, e.Mode, e.Duration.Milliseconds(), speed, eventSummary(e))
+		d := e.Duration
+		if e.Running {
+			d = time.Since(e.Start) // counts up with the ticks
+		}
+		line := fmt.Sprintf("%s  %-4s %-6s %5d ms %s  %s", e.Start.Format("15:04:05"), e.ID, e.Mode, d.Milliseconds(), speed, eventSummary(e))
 		if i == sel {
 			out = append(out, cut(cursorStyle.Render("▸ ")+line, m.width))
 		} else {
@@ -275,6 +279,8 @@ func (m model) eventList(events []server.Event, rows int) []string {
 
 func eventSummary(e server.Event) string {
 	switch {
+	case e.Running:
+		return warnStyle.Render("running…")
 	case e.Err != nil:
 		return errStyle.Render("error")
 	case e.Rejected:
@@ -300,6 +306,9 @@ func (m model) diffView(events []server.Event, rows int) []string {
 		label = "Polished"
 	}
 	switch {
+	case e.Running:
+		out = append(out, cut("  "+warnStyle.Render("The model is working on it…"), m.width))
+		return append(out, m.block("Original", e.Input, rows-1)...)
 	case e.Err != nil:
 		out = append(out, cut("  "+errStyle.Render(e.Err.Error()), m.width))
 		return append(out, m.block("Original (kept)", e.Input, rows-1)...)

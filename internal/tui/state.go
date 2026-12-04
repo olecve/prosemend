@@ -82,15 +82,26 @@ type State struct {
 // NewState returns an empty State.
 func NewState() *State { return &State{now: time.Now} }
 
-// AddEvent records a finished request.
+// AddEvent records a request: a running one as a new row, and a finished
+// one in place of its running row.
 func (s *State) AddEvent(e server.Event) {
 	s.mu.Lock()
-	s.events = append(s.events, e)
+	replaced := false
+	for i := len(s.events) - 1; i >= 0 && !e.Running; i-- {
+		if s.events[i].ID == e.ID {
+			s.events[i], replaced = e, true
+			break
+		}
+	}
+	if !replaced {
+		s.events = append(s.events, e)
+	}
 	if len(s.events) > maxEvents {
 		s.events = s.events[len(s.events)-maxEvents:]
 	}
 	s.mu.Unlock()
 	switch {
+	case e.Running:
 	case e.Err != nil:
 		s.Errorf("%s %s failed: %v", e.ID, e.Mode, e.Err)
 	case e.Rejected:

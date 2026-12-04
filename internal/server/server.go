@@ -51,9 +51,11 @@ type ErrorResponse struct {
 	Error string `json:"error"`
 }
 
-// Event describes one finished request, for the TUI.
+// Event describes one request, for the TUI. OnEvent gets it twice: with
+// Running set when the request arrives, then finished, with the same ID.
 type Event struct {
 	ID       string
+	Running  bool
 	Mode     engine.Mode
 	Start    time.Time
 	Duration time.Duration
@@ -88,7 +90,8 @@ type Server struct {
 	// have. Above it, the answer is treated as a rewrite and the input is
 	// returned unchanged. 0 means DefaultMaxFixChange.
 	MaxFixChange float64
-	// OnEvent, if set, is called after every correction request.
+	// OnEvent, if set, is called when a correction request arrives (the
+	// Event has Running set) and again when it ends.
 	OnEvent func(Event)
 	// Timeout bounds one correction, so a stuck engine cannot hold the
 	// queue forever. 0 means DefaultTimeout.
@@ -158,11 +161,24 @@ func (s *Server) correct(mode engine.Mode) http.HandlerFunc {
 }
 
 func (s *Server) run(ctx context.Context, mode engine.Mode, text string) (Response, error) {
+	ev := Event{ID: fmt.Sprintf("r%d", s.seq.Add(1)), Mode: mode, Start: time.Now(), Input: text, Running: true}
+	if s.OnEvent != nil {
+		s.OnEvent(ev)
+	}
+	ev.Running = false
+	defer func() {
+		ev.Duration = time.Since(ev.Start)
+		if s.OnEvent != nil {
+			s.OnEvent(ev)
+		}
+	}()
+
 	s.slotOnce.Do(func() { s.slot = make(chan struct{}, 1) })
 	select {
 	case s.slot <- struct{}{}:
 		defer func() { <-s.slot }()
 	case <-ctx.Done():
+		ev.Err = ctx.Err()
 		return Response{}, ctx.Err()
 	}
 	timeout := s.Timeout
@@ -171,14 +187,6 @@ func (s *Server) run(ctx context.Context, mode engine.Mode, text string) (Respon
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-
-	ev := Event{ID: fmt.Sprintf("r%d", s.seq.Add(1)), Mode: mode, Start: time.Now(), Input: text}
-	defer func() {
-		ev.Duration = time.Since(ev.Start)
-		if s.OnEvent != nil {
-			s.OnEvent(ev)
-		}
-	}()
 
 	req := engine.Request{ID: ev.ID, Mode: mode, Text: text}
 	if mode == engine.ModePolish && s.Style != nil {
