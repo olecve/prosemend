@@ -23,6 +23,9 @@ type Llama struct {
 	Model string
 	// APIKey is sent as a bearer token; llama-server was started with it.
 	APIKey string
+	// Think lets a model that can think before answering (Qwen3.5) do so.
+	// Off by default: thinking makes a one-line fix take many seconds.
+	Think bool
 	// Client is used for all requests. nil means a client that does not
 	// follow redirects.
 	Client *http.Client
@@ -105,6 +108,9 @@ type chatRequest struct {
 	Temperature float64   `json:"temperature"`
 	MaxTokens   int       `json:"max_tokens"`
 	Stream      bool      `json:"stream"`
+	// ChatTemplateKwargs go to the model's chat template; enable_thinking
+	// turns thinking on or off in the templates that support it.
+	ChatTemplateKwargs map[string]any `json:"chat_template_kwargs,omitempty"`
 }
 
 type chatResponse struct {
@@ -124,9 +130,10 @@ type chatResponse struct {
 
 func (l *Llama) Correct(ctx context.Context, req Request) (Answer, error) {
 	body, err := json.Marshal(chatRequest{
-		Messages:    Messages(req),
-		Temperature: 0,
-		MaxTokens:   maxTokens(req.Text),
+		Messages:           Messages(req),
+		Temperature:        0,
+		MaxTokens:          maxTokens(req.Text),
+		ChatTemplateKwargs: map[string]any{"enable_thinking": l.Think},
 	})
 	if err != nil {
 		return Answer{}, err

@@ -741,3 +741,22 @@ func TestDashboardShowsHardwareSpeedAndReasoning(t *testing.T) {
 		t.Errorf("unknown hardware shown as %q", got)
 	}
 }
+
+func TestPickerShowsModelPage(t *testing.T) {
+	f := &fakeBackend{}
+	m := newDownloadModel(f, func(context.Context, string, string, func(int64, int64)) (string, error) { return "", nil })
+	s := screenText(m)
+	if !strings.Contains(s, "about it: "+Catalog[0].Page) || strings.Contains(s, Catalog[1].Page) {
+		t.Errorf("want only the selected model's page:\n%s", s)
+	}
+	m = send(m, key("down"))
+	if s := screenText(m); !strings.Contains(s, Catalog[1].Page) || strings.Contains(s, Catalog[0].Page) {
+		t.Errorf("the page did not follow the cursor:\n%s", s)
+	}
+	for _, c := range Catalog {
+		if !strings.HasPrefix(c.Page, "https://huggingface.co/") || !strings.HasPrefix(c.URL, "https://huggingface.co/") ||
+			!strings.HasSuffix(c.URL, "/"+c.File) || c.Size <= 0 {
+			t.Errorf("bad catalog entry %+v", c)
+		}
+	}
+}

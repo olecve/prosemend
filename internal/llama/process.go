@@ -109,6 +109,9 @@ func (p *Process) Args() []string {
 		"--port", strconv.Itoa(p.Port),
 		"-c", strconv.Itoa(ctx),
 		"-ngl", strconv.Itoa(ngl),
+		// The model's own chat template (Jinja), which reads
+		// chat_template_kwargs such as enable_thinking.
+		"--jinja",
 	}
 	if p.APIKey != "" {
 		args = append(args, "--api-key", p.APIKey)

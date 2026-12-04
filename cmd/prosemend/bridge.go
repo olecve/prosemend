@@ -24,6 +24,7 @@ type bridge struct {
 	modelsDir string
 	llamaBin  string // the -llama-server flag
 	ctxSize   int
+	think     bool // engine.Llama.Think
 	state     *tui.State
 	sw        *engine.Switch
 
@@ -106,7 +107,7 @@ func (b *bridge) Start(c tui.Choice) error {
 	if err := proc.Start(); err != nil {
 		return err
 	}
-	eng := &engine.Llama{BaseURL: proc.URL(), Model: filepath.Base(c.Model), APIKey: key}
+	eng := &engine.Llama{BaseURL: proc.URL(), Model: filepath.Base(c.Model), APIKey: key, Think: b.think}
 	b.sw.Set(eng)
 	b.state.SetStatus(tui.Status{Engine: eng.Name()})
 	b.state.Logf("started llama-server on port %d with %s", port, filepath.Base(c.Model))

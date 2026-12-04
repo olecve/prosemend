@@ -49,10 +49,12 @@ func (m model) pickerView() string {
 		case it.link:
 			extra = dimStyle.Render("  a Hugging Face file page or a direct .gguf link")
 		case it.cat != nil:
-			extra = dimStyle.Render("  " + humanSize(it.size) + "  " + it.cat.Note)
+			// The resume hint goes before the note, which may be cut.
+			extra = dimStyle.Render("  " + humanSize(it.size))
 			if it.partial {
 				extra += warnStyle.Render("  partly downloaded, Enter resumes")
 			}
+			extra += dimStyle.Render("  " + it.cat.Note)
 		case !it.choice.Fake:
 			extra = dimStyle.Render("  " + humanSize(it.size))
 			if m.llamaErr != "" {
@@ -68,6 +70,9 @@ func (m model) pickerView() string {
 			line = cursorStyle.Render("▸ ") + boldStyle.Render(label) + extra
 		}
 		b = append(b, cut(line, w))
+		if i == m.cursor && it.cat != nil && it.cat.Page != "" {
+			b = append(b, cut(dimStyle.Render("    about it: ")+addrStyle.Render(it.cat.Page), w))
+		}
 	}
 	b = append(b, "")
 	if len(m.opt.Backend.Models()) == 0 {

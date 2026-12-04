@@ -45,7 +45,7 @@ Engine: llama.cpp llama-server $2 (in the llamacpp folder).
 
 QUICK START
   1. Run $3.
-  2. Under "Download", pick a model (Gemma 3 4B instruct is the suggested one) and
+  2. Under "Download", pick a model (the first one is the suggested one) and
      press Enter. When it is done, press Enter again to start it. Or put any GGUF
      model in the "models" folder.
      The header shows "ready" when the model has loaded.

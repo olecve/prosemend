@@ -107,6 +107,7 @@ func runServer(args []string) error {
 	promptFix := fs.String("prompt-fix", "prompt-fix.md", "your system prompt for fix mode; no file means the built-in one")
 	promptPolish := fs.String("prompt-polish", "prompt-polish.md", "your system prompt for polish mode; no file means the built-in one")
 	maxChange := fs.Float64("max-fix-change", server.DefaultMaxFixChange, "largest share of words a fix may change before the original is kept")
+	think := fs.Bool("think", false, "let models that can think before answering (Qwen3.5) do so: slower, and the dashboard shows the reasoning")
 	plain := fs.Bool("plain", false, "no terminal UI: print logs instead")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -138,6 +139,7 @@ func runServer(args []string) error {
 		modelsDir: *modelsDir,
 		llamaBin:  *llamaBin,
 		ctxSize:   *ctxSize,
+		think:     *think,
 		state:     state,
 		sw:        sw,
 	}

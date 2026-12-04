@@ -35,6 +35,7 @@ func fakeServer() {
 	apiKey := fs.String("api-key", "", "")
 	fs.Int("c", 0, "")
 	fs.Int("ngl", 0, "")
+	fs.Bool("jinja", false, "")
 	_ = fs.Parse(os.Args[1:])
 	if strings.Contains(*model, "broken") {
 		fmt.Fprintln(os.Stderr, "error: failed to load model")
@@ -80,7 +81,7 @@ func fakeProcess(t *testing.T, model string) *Process {
 
 func TestArgs(t *testing.T) {
 	p := &Process{Model: "m.gguf", Port: 1234}
-	want := []string{"-m", "m.gguf", "--host", "127.0.0.1", "--port", "1234", "-c", "4096", "-ngl", "99"}
+	want := []string{"-m", "m.gguf", "--host", "127.0.0.1", "--port", "1234", "-c", "4096", "-ngl", "99", "--jinja"}
 	if got := p.Args(); !slices.Equal(got, want) {
 		t.Errorf("Args = %q, want %q", got, want)
 	}

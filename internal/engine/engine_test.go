@@ -318,3 +318,17 @@ func TestLlamaReportsReasoningAndSpeed(t *testing.T) {
 		}
 	}
 }
+
+func TestLlamaThinkingIsOffUnlessAsked(t *testing.T) {
+	for _, think := range []bool{false, true} {
+		srv := mockLlama(t, http.StatusOK, func(req chatRequest) (int, any) {
+			if req.ChatTemplateKwargs["enable_thinking"] != think {
+				t.Errorf("Think %v: chat_template_kwargs = %v", think, req.ChatTemplateKwargs)
+			}
+			return http.StatusOK, map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": "x"}}}}
+		})
+		if _, err := (&Llama{BaseURL: srv.URL, Think: think}).Correct(context.Background(), Request{Text: "x"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

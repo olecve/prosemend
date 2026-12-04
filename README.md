@@ -64,9 +64,14 @@ The picker lists the models in `models/`, and under **Download** a few checked m
 
 | Model | Size | |
 |---|---|---|
-| Gemma 3 4B instruct, Q4_K_M | 2.32 GB | suggested default |
-| Llama 3.2 3B instruct, Q4_K_M | 1.88 GB | a little smaller, to compare |
-| Gemma 3 1B instruct, Q4_K_M | 769 MB | smallest and fastest, for a quick test |
+| [Gemma 4 E4B instruct](https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF), Q4_0 | 4.28 GB | suggested: Google's newest small model, many languages |
+| [Qwen3.5 4B](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF), Q4_K_M | 2.82 GB | best in a [small-model grammar test](https://meboki.com/local-llm-grammar-benchmark); thinking is off unless `-think` |
+| [Karen the Editor 7B, strict](https://huggingface.co/FPHam/Karen_TheEditor_V2_STRICT_Mistral_7B), Q4_K_M | 4.07 GB | trained only for grammar and spelling, keeps your wording; US English |
+| [Gemma 3 4B instruct](https://huggingface.co/ggml-org/gemma-3-4b-it-GGUF), Q4_K_M | 2.32 GB | the previous default, smaller |
+| [Gemma 3 1B instruct](https://huggingface.co/ggml-org/gemma-3-1b-it-GGUF), Q4_K_M | 769 MB | smallest and fastest, for a quick test |
+
+The selected model's page is shown under it. For text that should not sound like AI wrote it, use `fix`, which
+only corrects mistakes, or try Karen in `polish`; a `style.md` with your own writing helps too.
 
 Choose one and press Enter to download it into `models/`. The picker shows progress and speed. `x` stops a
 download, and choosing it again resumes it. A dropped or stalled connection resumes by itself. When it is done, the
@@ -167,6 +172,7 @@ failed.
 | `-prompt-fix` | `prompt-fix.md` | your system prompt for `fix`; no file means the built-in one |
 | `-prompt-polish` | `prompt-polish.md` | your system prompt for `polish`; no file means the built-in one |
 | `-max-fix-change` | `0.3` | rewrite guard for `fix` |
+| `-think` | | let models that can think first (Qwen3.5) do so: slower, and the dashboard shows the reasoning |
 | `-plain` | | no TUI, print logs (needs `-engine`) |
 
 `prosemend fix|polish [-url http://127.0.0.1:8090] [-timeout 60s]` corrects stdin.
