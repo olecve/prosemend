@@ -37,9 +37,11 @@ type Response struct {
 	Text string `json:"text"`
 	// Changed is false when Text equals the input.
 	Changed bool `json:"changed"`
-	// Rejected is set when the engine's answer changed too much for fix
-	// mode; Text is then the input, unchanged.
+	// Rejected is set when the engine's answer changed too much, or changed
+	// the meaning, for fix mode; Text is then the input, unchanged. Reason
+	// says why.
 	Rejected bool   `json:"rejected,omitempty"`
+	Reason   string `json:"reason,omitempty"`
 	Engine   string `json:"engine"`
 	Ms       int64  `json:"ms"`
 }
@@ -61,8 +63,10 @@ type Event struct {
 	// RejectedAnswer is the engine's answer when Rejected; Output is then
 	// the input.
 	RejectedAnswer string
-	Ratio          float64
-	Err            error
+	// RejectReason says why, for the dashboard: "changes a number".
+	RejectReason string
+	Ratio        float64
+	Err          error
 	// Reasoning is what a reasoning model thought before answering, or "".
 	Reasoning string
 	// Tokens and TokensPerSec are the engine's generation numbers, 0 when
@@ -191,9 +195,15 @@ func (s *Server) run(ctx context.Context, mode engine.Mode, text string) (Respon
 	out := ans.Text
 	ev.Reasoning, ev.Tokens, ev.TokensPerSec = ans.Reasoning, ans.Tokens, ans.TokensPerSec
 	ev.Ratio = textdiff.ChangeRatio(text, out)
-	if mode == engine.ModeFix && ev.Ratio > s.maxFixChange() {
-		ev.Rejected, ev.RejectedAnswer = true, out
-		out = text
+	if mode == engine.ModeFix {
+		reason := textdiff.MeaningChange(text, out)
+		if reason == "" && ev.Ratio > s.maxFixChange() {
+			reason = fmt.Sprintf("changes %.0f%% of the words", ev.Ratio*100)
+		}
+		if reason != "" {
+			ev.Rejected, ev.RejectedAnswer, ev.RejectReason = true, out, reason
+			out = text
+		}
 	}
 	ev.Output = out
 	return Response{
@@ -201,6 +211,7 @@ func (s *Server) run(ctx context.Context, mode engine.Mode, text string) (Respon
 		Text:     out,
 		Changed:  out != text,
 		Rejected: ev.Rejected,
+		Reason:   ev.RejectReason,
 		Engine:   s.Engine.Name(),
 		Ms:       time.Since(ev.Start).Milliseconds(),
 	}, nil

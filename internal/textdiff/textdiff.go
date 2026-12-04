@@ -181,6 +181,9 @@ func similar(a, b string) bool {
 	if strings.ContainsAny(a+b, "0123456789") {
 		return false
 	}
+	if isOpposite(a, b) {
+		return false
+	}
 	ra, rb := []rune(a), []rune(b)
 	// Real words are short. A very long token is compared exactly, which
 	// also bounds editDistance's table (its size is len(a) x len(b)).

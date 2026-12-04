@@ -137,6 +137,7 @@ func (p *Process) Start() error {
 		return errors.New("llama-server already started")
 	}
 	cmd := exec.Command(p.Bin, p.Args()...)
+	cmd.Env = childEnv(os.Environ())
 	cmd.Stdout = &p.tail
 	cmd.Stderr = &p.tail
 	// If something llama-server started keeps its output open after it
@@ -277,6 +278,25 @@ func (t *tail) lines() []string {
 	out := append([]string(nil), t.buf...)
 	if t.partial.Len() > 0 {
 		out = append(out, t.partial.String())
+	}
+	return out
+}
+
+// childEnv is prosemend's environment without the variables that change how
+// llama-server logs or stores what it handles: every LLAMA_ARG_* (it reads
+// one for each flag, like LLAMA_ARG_LOG_FILE, LLAMA_ARG_LOG_VERBOSITY and
+// LLAMA_ARG_SLOT_SAVE_PATH, and prosemend passes the flags it needs) and
+// llama.cpp's debug switches. With them, a shell set up for other llama.cpp
+// work could make llama-server write the corrected texts to disk.
+func childEnv(environ []string) []string {
+	out := make([]string, 0, len(environ))
+	for _, kv := range environ {
+		name, _, _ := strings.Cut(kv, "=")
+		name = strings.ToUpper(name) // Windows names ignore case
+		if strings.HasPrefix(name, "LLAMA_ARG_") || name == "LLAMA_TRACE" || strings.HasPrefix(name, "LLAMA_SERVER_SLOTS_") {
+			continue
+		}
+		out = append(out, kv)
 	}
 	return out
 }

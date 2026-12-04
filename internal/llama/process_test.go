@@ -227,3 +227,12 @@ func TestOffloadLine(t *testing.T) {
 		t.Error("forgotten after scrolling")
 	}
 }
+
+func TestChildEnvDropsLlamaLogSettings(t *testing.T) {
+	got := childEnv([]string{"PATH=/bin", "LLAMA_ARG_LOG_FILE=/tmp/x.log", "llama_arg_log_verbosity=5",
+		"LLAMA_ARG_SLOT_SAVE_PATH=/tmp", "LLAMA_TRACE=1", "LLAMA_SERVER_SLOTS_DEBUG=1", "HOME=/home/me", "LLAMA_CACHE=/c"})
+	want := []string{"PATH=/bin", "HOME=/home/me", "LLAMA_CACHE=/c"}
+	if !slices.Equal(got, want) {
+		t.Errorf("childEnv = %q, want %q", got, want)
+	}
+}

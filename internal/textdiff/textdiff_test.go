@@ -119,3 +119,35 @@ func TestLongTokenIsComparedQuickly(t *testing.T) {
 		t.Errorf("comparing two long tokens took %v", d)
 	}
 }
+
+func TestMeaningChange(t *testing.T) {
+	cases := []struct {
+		a, b, want string
+	}{
+		{"Send 1000 units", "Send 9000 units", "changes a number"},
+		{"Send 1000 units", "Send 1,000 units", "changes a number"},
+		{"Send 1000 units", "Send units", "changes a number"},
+		{"I can come", "I can't come", "adds or removes a negation"},
+		{"I do not know", "I do know", "adds or removes a negation"},
+		{"Keep teh door locked", "Keep the door locked", ""},
+		{"i dont know", "I don't know.", ""},
+		{"we cant go", "We can't go.", ""},
+		{"Call me at 5 pm", "Call me at 5 p.m.", ""},
+	}
+	for _, c := range cases {
+		if got := MeaningChange(c.a, c.b); got != c.want {
+			t.Errorf("MeaningChange(%q, %q) = %q, want %q", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+func TestOppositeIsNotATypo(t *testing.T) {
+	for _, c := range [][2]string{{"locked", "unlocked"}, {"possible", "impossible"}, {"agree", "disagree"}} {
+		if similar(c[0], c[1]) {
+			t.Errorf("%q and %q count as a typo fix", c[0], c[1])
+		}
+	}
+	if r := ChangeRatio("Keep the door locked", "Keep the door unlocked"); r < 0.25 {
+		t.Errorf("locked to unlocked scores %.2f", r)
+	}
+}

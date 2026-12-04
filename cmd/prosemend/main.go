@@ -90,7 +90,7 @@ func runClient(mode string, args []string, stdin io.Reader, stdout, stderr io.Wr
 		return 1
 	}
 	if resp.Rejected {
-		fmt.Fprintln(stderr, "prosemend: the answer changed too much for fix mode; kept the original")
+		fmt.Fprintf(stderr, "prosemend: the answer %s, which fix mode does not allow; kept the original\n", resp.Reason)
 	}
 	return 0
 }

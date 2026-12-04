@@ -193,3 +193,16 @@ func TestServerSendsPrompt(t *testing.T) {
 		t.Errorf("polish prompt = %q", eng.got.Prompt)
 	}
 }
+
+func TestFixRejectsMeaningChange(t *testing.T) {
+	for input, answer := range map[string]string{
+		"Send 1000 units to the warehouse.": "Send 9000 units to the warehouse.",
+		"I can come to the meeting today.":  "I can't come to the meeting today.",
+	} {
+		ts := newTest(t, &Server{Engine: &rewriter{answer: answer}})
+		code, out := post(t, ts.URL+"/fix", "text/plain", input)
+		if code != 200 || out["text"] != input || out["rejected"] != true || out["reason"] == nil {
+			t.Errorf("fix %q -> %q: %d %v", input, answer, code, out)
+		}
+	}
+}
