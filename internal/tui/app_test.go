@@ -84,6 +84,10 @@ func key(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyUp}
 	case "backspace":
 		return tea.KeyPressMsg{Code: tea.KeyBackspace}
+	case "end":
+		return tea.KeyPressMsg{Code: tea.KeyEnd}
+	case "pgdown":
+		return tea.KeyPressMsg{Code: tea.KeyPgDown}
 	}
 	return tea.KeyPressMsg{Code: rune(s[0]), Text: s}
 }
@@ -846,5 +850,44 @@ func TestRunningRequestShowsUntilItEnds(t *testing.T) {
 	s = screenText(m)
 	if strings.Contains(s, "running…") || !strings.Contains(s, "-1 +1 words") || len(f.state.Events()) != 1 {
 		t.Errorf("after it ended (%d events):\n%s", len(f.state.Events()), s)
+	}
+}
+
+func TestFullViewShowsAndScrollsALongRequest(t *testing.T) {
+	f := &fakeBackend{}
+	m := newTestModel(f, &Choice{Fake: true})
+	var in, out []string
+	for i := range 60 {
+		in = append(in, fmt.Sprintf("line %d has teh typo.", i))
+		out = append(out, fmt.Sprintf("line %d has the typo.", i))
+	}
+	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Start: time.Now(), Duration: time.Second,
+		Input: strings.Join(in, "\n"), Output: strings.Join(out, "\n"), Reasoning: "the last thought"})
+	m = send(m, tickMsg(time.Now()))
+	if s := screenText(m); !strings.Contains(s, "enter shows all") || !strings.Contains(s, "enter  full view") {
+		t.Fatalf("the dashboard does not point at the full view:\n%s", s)
+	}
+
+	m = send(m, key("enter"))
+	s := screenText(m)
+	if !strings.Contains(s, "Request r1") || !strings.Contains(s, "line 0 has teh typo.") || !strings.Contains(s, "more lines (↓)") {
+		t.Fatalf("full view:\n%s", s)
+	}
+	if strings.Contains(s, "the last thought") {
+		t.Fatalf("the end shows before scrolling:\n%s", s)
+	}
+	m = send(m, key("end"))
+	s = screenText(m)
+	if !strings.Contains(s, "the last thought") || !strings.Contains(s, "line 59 has the typo.") || strings.Contains(s, "more lines") {
+		t.Errorf("after end:\n%s", s)
+	}
+	end := m.detailScroll
+	m = send(m, key("down"))
+	if m.detailScroll != end {
+		t.Errorf("down past the end moved the scroll from %d to %d", end, m.detailScroll)
+	}
+	m = send(m, key("esc"))
+	if m.detailID != "" || !strings.Contains(screenText(m), "Recent requests") {
+		t.Errorf("esc did not go back:\n%s", screenText(m))
 	}
 }

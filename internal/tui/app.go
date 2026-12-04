@@ -96,6 +96,10 @@ type model struct {
 	inputMode  engine.Mode
 	input      []rune
 
+	// full view of one request, open while detailID is set
+	detailID     string
+	detailScroll int
+
 	// prompt screen, open while promptMode is set
 	promptMode   engine.Mode
 	promptScroll int
@@ -254,6 +258,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.promptMode != "" {
 			return m.promptKey(msg)
 		}
+		if m.detailID != "" {
+			return m.detailKey(msg)
+		}
 		return m.dashboardKey(msg)
 	}
 	return m, nil
@@ -346,6 +353,10 @@ func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "m":
 		m.rescan("")
 		m.screen = screenPicker
+	case "enter":
+		if sel >= 0 {
+			m.detailID, m.detailScroll = events[sel].ID, 0
+		}
 	case "f":
 		m.inputMode, m.input = engine.ModeFix, nil
 	case "p":
@@ -365,6 +376,34 @@ func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.selectedID = events[next].ID
 			m.follow = next == n-1
 		}
+	}
+	return m, nil
+}
+
+// detailKey scrolls the full view of a request.
+func (m model) detailKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	_, lines, rows := m.detailLines()
+	end := max(len(lines)-rows, 0)
+	switch msg.String() {
+	case "q":
+		return m, tea.Quit
+	case "esc", "enter":
+		m.detailID = ""
+	case "up", "k":
+		m.detailScroll = max(m.detailScroll-1, 0)
+	case "down", "j":
+		m.detailScroll = min(m.detailScroll+1, end)
+	case "pgup", "b":
+		m.detailScroll = max(m.detailScroll-rows, 0)
+	case "pgdown", "space", " ":
+		m.detailScroll = min(m.detailScroll+rows, end)
+	case "home", "g":
+		m.detailScroll = 0
+	case "end", "G":
+		m.detailScroll = end
+	}
+	if lines == nil { // the request was dropped from the list
+		m.detailID = ""
 	}
 	return m, nil
 }

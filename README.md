@@ -124,7 +124,8 @@ hotkey is macOS only; `prosemend.exe fix` works from scripts and other hotkey to
 - **Changes:** the original with removed words in red and struck through, the fixed text with added words in green
   and underlined, and, for a
   reasoning model (one that thinks before it answers), its reasoning. Gemma and Llama models answer directly and
-  give none. Like the texts, the reasoning is only shown, never logged.
+  give none. Like the texts, the reasoning is only shown, never logged. A long text is cut to fit; `enter` opens
+  the selected request in full, to scroll with `↑↓`, `pgup`/`pgdn` and `home`/`end`, and `esc` goes back.
 
 - **Switching models:** the running model stops before the new one loads, as both may not fit in memory. If the new
   one fails to load, the log says why and prosemend goes back to the model that worked.

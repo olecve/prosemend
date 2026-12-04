@@ -21,6 +21,8 @@ func (m model) View() tea.View {
 		content = m.pickerView()
 	case m.promptMode != "":
 		content = m.promptView()
+	case m.detailID != "":
+		content = m.detailView()
 	default:
 		content = m.dashboardView()
 	}
@@ -197,6 +199,9 @@ func (m model) dashboardView() string {
 			keyBar(w, "enter", "send", "esc", "cancel"))
 	} else {
 		keys := []string{"f", "try fix", "p", "try polish", "↑↓", "select"}
+		if len(events) > 0 {
+			keys = append(keys, "enter", "full view")
+		}
 		if m.opt.Prompts != nil {
 			keys = append(keys, "v", "prompts")
 		}
@@ -298,7 +303,12 @@ func (m model) diffView(events []server.Event, rows int) []string {
 	if sel < 0 {
 		return nil
 	}
-	e := events[sel]
+	return m.eventDiff(events[sel], rows)
+}
+
+// eventDiff shows a request's texts in at most rows lines, or all of them
+// with unlimited rows.
+func (m model) eventDiff(e server.Event, rows int) []string {
 	out := []string{boldStyle.Render("Changes in " + e.ID)}
 	rows-- // the heading above
 	label := "Fixed"
@@ -335,7 +345,7 @@ func (m model) block(label, text string, rows int) []string {
 	out := []string{"  " + dimStyle.Render(label)}
 	lines := wrap(text, max(m.width-4, 10))
 	if avail := max(rows-1, 1); len(lines) > avail {
-		lines = append(lines[:avail-1], dimStyle.Render(fmt.Sprintf("… %d more lines", len(lines)-avail+1)))
+		lines = append(lines[:avail-1], dimStyle.Render(fmt.Sprintf("… %d more lines (enter shows all)", len(lines)-avail+1)))
 	}
 	for _, l := range lines {
 		out = append(out, "    "+l)
@@ -382,4 +392,53 @@ func hardware(st Status) string {
 		out += dimStyle.Render("RAM "+humanSize(int64(st.Memory))) + "  "
 	}
 	return out
+}
+
+// unlimited is a row count that no text reaches.
+const unlimited = 1 << 30
+
+// detailLines is the full view's top line and its scrollable lines, and how
+// many of them fit; nil lines when the request is no longer in the list.
+func (m model) detailLines() (top string, lines []string, rows int) {
+	events := m.opt.State.Events()
+	i := selectedIndex(events, m.detailID)
+	if i < 0 {
+		return "", nil, 0
+	}
+	e := events[i]
+	d := e.Duration
+	if e.Running {
+		d = time.Since(e.Start)
+	}
+	top = cut(m.header()+"  "+boldStyle.Render("Request "+e.ID)+dimStyle.Render(fmt.Sprintf("  %s  %s  %d ms  ", e.Mode, e.Start.Format("15:04:05"), d.Milliseconds()))+eventSummary(e), m.width)
+	lines = m.eventDiff(e, unlimited)[1:] // the heading is in top
+	var wrapped []string
+	for _, l := range lines {
+		wrapped = append(wrapped, cut(l, m.width))
+	}
+	rows = len(wrapped)
+	if m.height > 0 {
+		rows = max(m.height-3, 1) // top, a blank line, the key bar
+	}
+	return top, wrapped, rows
+}
+
+// detailView shows one request in full, scrolled by detailScroll.
+func (m model) detailView() string {
+	top, lines, rows := m.detailLines()
+	if lines == nil {
+		return top
+	}
+	scroll := min(m.detailScroll, max(len(lines)-rows, 0))
+	shown := lines[scroll:min(scroll+rows, len(lines))]
+	out := append([]string{top, ""}, shown...)
+	if more := len(lines) - scroll - len(shown); more > 0 && len(shown) > 0 {
+		out[len(out)-1] = "  " + dimStyle.Render(fmt.Sprintf("… %d more lines (↓)", more+1))
+	}
+	if m.height > 0 {
+		for len(out) < m.height-1 {
+			out = append(out, "")
+		}
+	}
+	return strings.Join(append(out, keyBar(m.width, "↑↓", "scroll", "pgup pgdn", "page", "esc", "back")), "\n")
 }
