@@ -260,8 +260,8 @@ func TestPromptFiles(t *testing.T) {
 		t.Errorf("the polish prompt changed with the fix file: %q", got)
 	}
 	// Reset keeps the edited prompt in a .bak file.
-	if err := p.Reset(ModeFix); err != nil {
-		t.Fatal(err)
+	if backup, err := p.Reset(ModeFix); err != nil || backup != p.Fix+".bak" {
+		t.Fatalf("Reset = %q, %v", backup, err)
 	}
 	if _, custom := p.Active(ModeFix); custom {
 		t.Error("still custom after Reset")
@@ -269,8 +269,20 @@ func TestPromptFiles(t *testing.T) {
 	if b, err := os.ReadFile(p.Fix + ".bak"); err != nil || string(b) != "  My prompt.\n" {
 		t.Errorf(".bak = %q, %v", b, err)
 	}
-	if err := p.Reset(ModePolish); err != nil {
-		t.Errorf("Reset with no file: %v", err)
+	if backup, err := p.Reset(ModePolish); err != nil || backup != "" {
+		t.Errorf("Reset with no file: %q, %v", backup, err)
+	}
+	// A second reset keeps the first backup.
+	if err := os.WriteFile(p.Fix, []byte("Second edit."), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if backup, err := p.Reset(ModeFix); err != nil || backup != p.Fix+".bak2" {
+		t.Errorf("second Reset = %q, %v", backup, err)
+	}
+	for path, want := range map[string]string{p.Fix + ".bak": "  My prompt.\n", p.Fix + ".bak2": "Second edit."} {
+		if b, _ := os.ReadFile(path); string(b) != want {
+			t.Errorf("%s = %q, want %q", path, b, want)
+		}
 	}
 	// An empty file means the built-in prompt.
 	if err := os.WriteFile(p.Polish, []byte("\n \n"), 0o644); err != nil {

@@ -105,17 +105,34 @@ func (m model) pickerView() string {
 	if m.pickerErr != "" {
 		b = append(b, "", cut(errStyle.Render(m.pickerErr), w))
 	}
-	if m.linking {
+	switch {
+	case m.linking:
 		b = append(b, m.linkLine(), dimStyle.Render("  A Hugging Face file page (…/blob/main/x.gguf) or a direct link to a .gguf file."),
 			"", keyBar(w, "enter", "download", "ctrl+u", "clear", "esc", "cancel"))
-	} else if m.dl != nil {
-		b = append(b, "", keyBar(w, "↑↓", "move", "enter", "start", "x", "stop download", "q", "quit"))
-	} else if m.opt.Download != nil {
-		b = append(b, "", keyBar(w, "↑↓", "move", "enter", "start or download", "r", "rescan", "q", "quit"))
-	} else {
-		b = append(b, "", keyBar(w, "↑↓", "move", "enter", "start", "r", "rescan", "q", "quit"))
+	case m.dl != nil:
+		b = append(b, "", keyBar(w, "enter", m.enterLabel(), "↑↓", "move", "x", "stop download", "q", "quit"))
+	case m.started:
+		b = append(b, "", keyBar(w, "enter", m.enterLabel(), "↑↓", "move", "r", "rescan", "q", "quit", "esc", "back"))
+	default:
+		b = append(b, "", keyBar(w, "enter", m.enterLabel(), "↑↓", "move", "r", "rescan", "q", "quit"))
 	}
 	return strings.Join(b, "\n")
+}
+
+// enterLabel says what Enter does on the selected picker row.
+func (m model) enterLabel() string {
+	if m.cursor >= len(m.items) {
+		return "start"
+	}
+	switch it := m.items[m.cursor]; {
+	case it.link:
+		return "paste a link"
+	case it.cat != nil && it.partial:
+		return "resume download"
+	case it.cat != nil:
+		return "download"
+	}
+	return "start"
 }
 
 // downloadView shows the running download: name, a progress bar with size
@@ -152,9 +169,11 @@ func (m model) dashboardView() string {
 	case st.Ready:
 		status = okStyle.Render("● ready")
 	}
+	// The hardware goes first on the second line, so a long model name
+	// cannot push it off the screen.
 	top = append(top,
-		cut(m.header()+"  "+status+"  "+st.Engine+hardware(st), w),
-		cut(dimStyle.Render("API ")+addrStyle.Render(m.opt.Backend.Addr())+dimStyle.Render("  (POST /fix, /polish)"), w),
+		cut(m.header()+"  "+status+"  "+st.Engine, w),
+		cut(hardware(st)+dimStyle.Render("API ")+addrStyle.Render(m.opt.Backend.Addr())+dimStyle.Render("  (POST /fix, /polish)"), w),
 	)
 	if m.dl != nil {
 		// A download started in the picker keeps running here.
@@ -259,7 +278,7 @@ func eventSummary(e server.Event) string {
 	case e.Err != nil:
 		return errStyle.Render("error")
 	case e.Rejected:
-		return warnStyle.Render(fmt.Sprintf("kept original (%.0f%% changed)", e.Ratio*100))
+		return warnStyle.Render("kept original: " + e.RejectReason)
 	}
 	d, i := textdiff.Changes(textdiff.Words(e.Input, e.Output))
 	if d+i == 0 {
@@ -286,7 +305,7 @@ func (m model) diffView(events []server.Event, rows int) []string {
 		return append(out, m.block("Original (kept)", e.Input, rows-1)...)
 	case e.Rejected:
 		chunks := textdiff.Words(e.Input, e.RejectedAnswer)
-		out = append(out, cut("  "+warnStyle.Render("The answer changed too much for fix mode, so the original was kept."), m.width))
+		out = append(out, cut("  "+warnStyle.Render("The answer "+e.RejectReason+", which fix mode does not allow, so the original was kept."), m.width))
 		rows--
 		out = append(out, m.block("Original (kept)", renderSide(chunks, textdiff.Delete), (rows+1)/2)...)
 		return append(out, m.block("Answer (not used)", renderSide(chunks, textdiff.Insert), rows/2)...)
@@ -335,19 +354,23 @@ func (m model) logView(rows int) []string {
 
 // hardware sums up where the model runs and the RAM llama-server uses:
 // "  GPU 35/35 layers  RAM 2.61 GB". CPU-only is a warning: it is slow.
+// hardware shows where llama-server runs the model and its memory, followed
+// by two spaces, or "" for an engine without llama-server.
 func hardware(st Status) string {
 	var out string
 	switch {
+	case st.TotalLayers == 0 && st.Ready && st.Memory > 0:
+		out += dimStyle.Render("GPU use not reported") + "  "
 	case st.TotalLayers == 0:
 	case st.GPULayers == 0:
-		out += "  " + warnStyle.Render("CPU only")
+		out += warnStyle.Render("CPU only") + "  "
 	case st.GPULayers < st.TotalLayers:
-		out += "  " + warnStyle.Render(fmt.Sprintf("GPU %d/%d layers", st.GPULayers, st.TotalLayers))
+		out += warnStyle.Render(fmt.Sprintf("GPU %d/%d layers", st.GPULayers, st.TotalLayers)) + "  "
 	default:
-		out += "  " + okStyle.Render(fmt.Sprintf("GPU %d/%d layers", st.GPULayers, st.TotalLayers))
+		out += okStyle.Render(fmt.Sprintf("GPU %d/%d layers", st.GPULayers, st.TotalLayers)) + "  "
 	}
 	if st.Memory > 0 {
-		out += dimStyle.Render("  RAM " + humanSize(int64(st.Memory)))
+		out += dimStyle.Render("RAM "+humanSize(int64(st.Memory))) + "  "
 	}
 	return out
 }

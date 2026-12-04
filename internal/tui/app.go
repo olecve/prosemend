@@ -84,6 +84,7 @@ type model struct {
 	pickerErr string // the last Start error
 	starting  bool   // a Start from the picker is running
 	dl        *download
+	started   bool // an engine was started, so the dashboard has something to show
 	linking   bool // the paste-a-link box is open
 	linkText  []rune
 	note      string // the last download's outcome
@@ -98,6 +99,7 @@ type model struct {
 	// prompt screen, open while promptMode is set
 	promptMode   engine.Mode
 	promptScroll int
+	promptNote   string                      // the last edit or reset result, shown on the prompt screen
 	editCmd      func(path string) *exec.Cmd // tests replace the editor
 }
 
@@ -135,7 +137,7 @@ func newModel(opt Options) model {
 		if err := opt.Backend.Start(*opt.Start); err != nil {
 			m.pickerErr = err.Error()
 		} else {
-			m.screen = screenDashboard
+			m.screen, m.started = screenDashboard, true
 		}
 	}
 	return m
@@ -190,7 +192,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.pickerErr = ""
-		m.screen = screenDashboard
+		m.screen, m.started = screenDashboard, true
 	case dlProgressMsg:
 		if m.dl != nil {
 			m.dl.done, m.dl.total = msg.done, msg.total
@@ -220,10 +222,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case editedMsg:
 		switch _, custom := m.opt.Prompts.Active(msg.mode); {
 		case msg.err != nil:
+			m.promptNote = errStyle.Render(fmt.Sprintf("editor: %v (set EDITOR to choose another one)", msg.err))
 			m.opt.State.Errorf("editor: %v (set EDITOR to choose another one)", msg.err)
 		case custom:
+			m.promptNote = okStyle.Render("saved; the next request uses it")
 			m.opt.State.Logf("%s prompt saved; the next request uses it", msg.mode)
 		default:
+			m.promptNote = warnStyle.Render("the file is empty; the built-in prompt applies")
 			m.opt.State.Logf("%s prompt file is empty; the built-in prompt applies", msg.mode)
 		}
 	case tea.PasteMsg:
@@ -286,6 +291,10 @@ func (m model) pickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.String() == "esc" {
+			if m.started { // opened from the dashboard: go back to it
+				m.screen = screenDashboard
+				return m, nil
+			}
 			return m, tea.Quit
 		}
 	case "q":
@@ -334,7 +343,7 @@ func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.dl != nil {
 			m.dl.cancel() // the download ends with a canceled dlDoneMsg
 		}
-	case "m", "esc":
+	case "m":
 		m.rescan("")
 		m.screen = screenPicker
 	case "f":
@@ -343,7 +352,7 @@ func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.inputMode, m.input = engine.ModePolish, nil
 	case "v":
 		if m.opt.Prompts != nil {
-			m.promptMode, m.promptScroll = engine.ModeFix, 0
+			m.promptMode, m.promptScroll, m.promptNote = engine.ModeFix, 0, ""
 		}
 	case "up", "k":
 		if n > 0 {
@@ -396,6 +405,8 @@ func (m model) linkKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		u, err := dl.Normalize(text)
 		if err != nil {
+			// Keep the box open with the link, so it can be corrected.
+			m.linking, m.linkText = true, []rune(text)
 			m.note, m.noteErr = err.Error(), true
 			return m, nil
 		}

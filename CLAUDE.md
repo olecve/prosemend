@@ -31,7 +31,7 @@ make package   # dist/packages/*.zip: macOS (needs make llamacpp-macos) and Wind
 | `internal/llama` | Finds, starts and stops `llama-server`; keeps its output tail |
 | `internal/textdiff` | Word diff and `ChangeRatio` (typo fixes do not count as rewrites) |
 | `.github/workflows/` | `ci.yml` (tests on Linux/Windows, binary artifacts), `release.yml` (Windows zips on a `v*` tag; pin `LLAMACPP_RELEASE`). No macOS runners (long queues): `make test` locally before pushing |
-| `scripts/` | `build-llamacpp-macos.sh` (static Metal build of `llama-server`), `package.sh` (macOS arm64 and Windows x64/arm64 zips) |
+| `scripts/` | `build-llamacpp-macos.sh` (static Metal build of `llama-server`), `package.sh` (macOS arm64 and Windows x64/arm64 zips), `update.sh`/`update.ps1`/`update.bat` (self-update scripts shipped in the zips; `update_test.go` runs them against a fake GitHub, ADR 0010) |
 | `internal/tui` | Bubble Tea UI: model picker (download catalog in `catalog.go`) and dashboard; `State` collects events, logs and status |
 
 ## Rules
@@ -41,11 +41,13 @@ make package   # dist/packages/*.zip: macOS (needs make llamacpp-macos) and Wind
 - **Dependencies:** Bubble Tea v2, Lip Gloss v2 and `x/ansi` for the terminal UI only. Everything else uses the
   standard library. All dependencies must be pure Go (`CGO_ENABLED=0`).
 - **Privacy:** listen on `127.0.0.1` only. Never log the texts people correct; only the TUI shows them, from memory.
-  Requests that carry a text never follow redirects, each `llama-server` gets a fresh `--api-key`, and errors from
+  Requests that carry a text never follow redirects, each `llama-server` gets a fresh `--api-key` and an
+  environment without `LLAMA_ARG_*` (log file, verbosity, slot saving), and errors from
   `llama-server` are cut to one short line before they are logged.
 - **Never lose text:** the `fix`/`polish` client prints the input unchanged on any failure. `fix` keeps the input
   when the answer rewrites too much (ADR 0004).
-- **Network:** the only outgoing requests are model downloads the user starts in the picker (ADR 0007). The
+- **Network:** the only outgoing requests from prosemend are model downloads the user starts in the picker (ADR 0007);
+  the update scripts reach GitHub only when the user runs them (ADR 0010). The
   texts people correct never leave the machine.
 - **Catalog entries** in `internal/tui/catalog.go` must be public, ungated GGUF files that `llama-server` loads.
   Check the URL and exact size with `curl -sIL` before adding one.

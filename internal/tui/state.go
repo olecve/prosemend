@@ -94,7 +94,7 @@ func (s *State) AddEvent(e server.Event) {
 	case e.Err != nil:
 		s.Errorf("%s %s failed: %v", e.ID, e.Mode, e.Err)
 	case e.Rejected:
-		s.Logf("%s %s: answer changed %.0f%% of the words, kept the original", e.ID, e.Mode, e.Ratio*100)
+		s.Logf("%s %s: the answer %s, kept the original", e.ID, e.Mode, e.RejectReason)
 	default:
 		s.Logf("%s %s: %d ms", e.ID, e.Mode, e.Duration.Milliseconds())
 	}

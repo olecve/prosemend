@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -152,16 +153,25 @@ func (p PromptFiles) Create(mode Mode) (string, error) {
 	return path, os.WriteFile(path, []byte(DefaultPrompt(mode)+"\n"), 0o644)
 }
 
-// Reset moves mode's prompt file aside to <file>.bak, so the built-in
-// prompt applies again and the edited one is not lost.
-func (p PromptFiles) Reset(mode Mode) error {
+// Reset moves mode's prompt file aside, so the built-in prompt applies
+// again and the edited one is not lost. It returns the backup's path:
+// <file>.bak, or <file>.bak2, .bak3 … when earlier resets kept theirs.
+// With no file it does nothing and returns "".
+func (p PromptFiles) Reset(mode Mode) (string, error) {
 	path := p.Path(mode)
 	if path == "" {
-		return nil
+		return "", nil
 	}
-	err := os.Rename(path, path+".bak")
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return "", nil
 	}
-	return err
+	for n := 1; ; n++ {
+		backup := path + ".bak"
+		if n > 1 {
+			backup += strconv.Itoa(n)
+		}
+		if _, err := os.Lstat(backup); errors.Is(err, fs.ErrNotExist) {
+			return backup, os.Rename(path, backup)
+		}
+	}
 }

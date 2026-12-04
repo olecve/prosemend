@@ -42,17 +42,19 @@ func (m model) promptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "q":
 		return m, tea.Quit
 	case "esc", "v":
-		m.promptMode = ""
+		m.promptMode, m.promptNote = "", ""
 	case "tab", "left", "right", "h", "l":
 		m.promptMode = otherMode(m.promptMode)
-		m.promptScroll = 0
+		m.promptScroll, m.promptNote = 0, ""
 	case "up", "k":
 		m.promptScroll = max(m.promptScroll-1, 0)
 	case "down", "j":
-		m.promptScroll++ // the view clamps it
+		_, lines, rows := m.promptLayout()
+		m.promptScroll = min(m.promptScroll+1, max(len(lines)-rows, 0))
 	case "e":
 		path, err := p.Create(m.promptMode)
 		if err != nil {
+			m.promptNote = errStyle.Render("cannot create the prompt file: " + err.Error())
 			m.opt.State.Errorf("cannot create the prompt file: %v", err)
 			return m, nil
 		}
@@ -63,11 +65,15 @@ func (m model) promptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.ExecProcess(m.editCmd(path), func(err error) tea.Msg { return editedMsg{mode, err} })
 	case "r":
 		if _, custom := p.Active(m.promptMode); custom {
-			if err := p.Reset(m.promptMode); err != nil {
+			backup, err := p.Reset(m.promptMode)
+			if err != nil {
+				m.promptNote = errStyle.Render("cannot reset: " + err.Error())
 				m.opt.State.Errorf("cannot reset the %s prompt: %v", m.promptMode, err)
 			} else {
-				m.opt.State.Logf("%s prompt reset to the built-in one; the edited one is in %s.bak", m.promptMode, p.Path(m.promptMode))
+				m.promptNote = okStyle.Render("back to the built-in prompt; your edit is in ") + addrStyle.Render(backup)
+				m.opt.State.Logf("%s prompt reset to the built-in one; the edited one is in %s", m.promptMode, backup)
 			}
+			m.promptScroll = 0
 		}
 	}
 	return m, nil
@@ -80,7 +86,9 @@ func otherMode(mode engine.Mode) engine.Mode {
 	return engine.ModePolish
 }
 
-func (m model) promptView() string {
+// promptLayout is the prompt screen's top lines, the prompt's wrapped lines
+// and how many of them fit.
+func (m model) promptLayout() (top, lines []string, rows int) {
 	w := m.width
 	p := *m.opt.Prompts
 	text, custom := p.Active(m.promptMode)
@@ -97,7 +105,7 @@ func (m model) promptView() string {
 	if custom {
 		source = okStyle.Render("edited: ") + addrStyle.Render(p.Path(m.promptMode))
 	}
-	top := []string{
+	top = []string{
 		cut(m.header()+"  "+boldStyle.Render("Prompt")+"  "+tabs, w),
 		cut(source, w),
 		cut(dimStyle.Render("Sent as the system prompt, then built-in examples, then your text in <text> tags. Edits apply to the next request."), w),
@@ -106,17 +114,27 @@ func (m model) promptView() string {
 	if m.promptMode == engine.ModePolish {
 		top = append(top[:3], cut(dimStyle.Render("style.md, if present, is added after it."), w), "")
 	}
+	if m.promptNote != "" {
+		top = append(top[:len(top)-1], cut(m.promptNote, w), "")
+	}
+	lines = wrap(text, max(w-2, 10))
+	rows = len(lines)
+	if m.height > 0 {
+		rows = max(m.height-len(top)-2, 1)
+	}
+	return top, lines, rows
+}
+
+func (m model) promptView() string {
+	w := m.width
+	_, custom := m.opt.Prompts.Active(m.promptMode)
+	top, lines, rows := m.promptLayout()
 	keys := []string{"tab", "fix/polish", "↑↓", "scroll", "e", "edit"}
 	if custom {
 		keys = append(keys, "r", "reset to built-in")
 	}
 	bottom := keyBar(w, append(keys, "esc", "back")...)
 
-	lines := wrap(text, max(w-2, 10))
-	rows := len(lines)
-	if m.height > 0 {
-		rows = max(m.height-len(top)-2, 1)
-	}
 	scroll := min(m.promptScroll, max(len(lines)-rows, 0))
 	shown := lines[scroll:min(scroll+rows, len(lines))]
 	var out []string

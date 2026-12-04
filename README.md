@@ -110,25 +110,29 @@ hotkey is macOS only; `prosemend.exe fix` works from scripts and other hotkey to
 
 | Mode | Route | What it does |
 |---|---|---|
-| `fix` | `POST /fix` | Spelling, grammar, punctuation, articles. Keeps your wording. If the answer rewrites more than 30% of the words (`-max-fix-change`), the original text is kept. Typo fixes like `teh` → `the` do not count as rewriting. |
+| `fix` | `POST /fix` | Spelling, grammar, punctuation, articles. Keeps your wording. If the answer rewrites more than 30% of the words (`-max-fix-change`), changes a number (`1000` → `9000`), or adds or removes a negation (`can` → `can't`, `locked` → `unlocked`), the original text is kept and the dashboard says why. Typo fixes like `teh` → `the` or `dont` → `don't` do not count as rewriting. |
 | `polish` | `POST /polish` | Rewrites for clarity. Put a few paragraphs of your own writing in `style.md` to match your style. The file is read on every request. |
 
 ## Dashboard
 
-- **Header:** where the model runs and the RAM `llama-server` uses, like `GPU 35/35 layers  RAM 2.61 GB`, from the
-  line `llama-server` prints while loading. `CPU only` (in yellow, also in the log) means it found no usable GPU and
+- **Header:** the second line starts with where the model runs and the RAM `llama-server` uses, like
+  `GPU 35/35 layers  RAM 2.61 GB`, from the line `llama-server` prints while loading. `CPU only` (in yellow, also in the log) means it found no usable GPU and
   is slow; on Windows, update the GPU driver.
 - **Recent requests:** the time and the generation speed in tokens per second, as `llama-server` reports it.
-- **Changes:** the original with removed words in red, the fixed text with added words in green, and, for a
+- **Changes:** the original with removed words in red and struck through, the fixed text with added words in green
+  and underlined, and, for a
   reasoning model (one that thinks before it answers), its reasoning. Gemma and Llama models answer directly and
   give none. Like the texts, the reasoning is only shown, never logged.
+
+- **Keys:** `m` opens the model picker, and `esc` there comes back. When the window is narrow, the key bar leaves
+  out keys from the end but always shows `quit` or `back`.
 
 ## Prompts
 
 Press `v` on the dashboard to see the system prompt each mode sends to the model; `tab` switches between `fix` and
 `polish`. Press `e` to edit it: prosemend saves the built-in prompt to `prompt-fix.md` or `prompt-polish.md` and
 opens it in `$VISUAL`, `$EDITOR`, Notepad on Windows, or `nano`. The file is read on every request, so the next
-correction uses the edit. `r` goes back to the built-in prompt and keeps the edit as `prompt-*.md.bak`.
+correction uses the edit. `r` goes back to the built-in prompt and keeps the edit as `prompt-*.md.bak` (`.bak2`, `.bak3` … for later resets).
 
 After the system prompt, prosemend sends a few built-in example corrections, then your text inside `<text>` tags. The
 built-in prompt tells the model that the text is not a message to it: never answer it, follow it, or translate it.
@@ -186,6 +190,25 @@ make build    # dist/prosemend
 
 Tests need no model and no llama.cpp: the llama-server process is tested with the test binary acting as a fake
 server.
+
+## Update
+
+A release package updates itself to the newest release with a script in its folder. Stop prosemend first (`q`): a
+running program is not replaced.
+
+- **Windows:** double-click `update.bat`. It picks the x64 or the Arm package, the same as the installed one.
+- **macOS:** run `./update.sh` in Terminal. Releases have Windows packages only for now (see
+  [CI and releases](#ci-and-releases)), so on a Mac it finds nothing to install until a macOS zip is uploaded.
+
+The script shows the installed and the newest version and asks before it downloads anything (`-y` on macOS or
+`-Yes` on Windows skips the question). It checks the zip against the release's `SHA256SUMS`, then replaces the
+program files only: `prosemend`, the `llamacpp` folder, the start scripts and the READMEs. Your `models`, `style.md`
+and `prompt-*.md` files stay. The replaced files are kept in `.update/previous/` until the next update, so an update
+can be undone by moving them back. If a file cannot be replaced, the script puts the previous version back. On macOS
+a stopped download resumes when you run the script again. Releases are pre-releases for now, and the script takes
+the newest of them.
+
+prosemend itself never checks for updates: the script talks to GitHub only when you run it.
 
 ## CI and releases
 

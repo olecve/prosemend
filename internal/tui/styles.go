@@ -22,18 +22,26 @@ var (
 	errStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
 	addrStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
 	keyStyle    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("0")).Background(lipgloss.Color("7"))
-	// Removed words in the original and added words in the new text.
-	delStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("1"))
-	insStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("2"))
+	// Removed words in the original and added words in the new text. Struck
+	// through and underlined too, for those who cannot tell red from green.
+	delStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("1")).Strikethrough(true)
+	insStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("2")).Underline(true)
 )
 
-// keyBar renders "key label" pairs on one line, cut to width.
+// keyBar renders "key label" pairs on one line. When they do not fit in
+// width, it leaves out whole pairs from the end, but keeps the last one
+// (quit or back), so no pair is cut in half and the way out stays visible.
 func keyBar(width int, pairs ...string) string {
 	var parts []string
 	for i := 0; i+1 < len(pairs); i += 2 {
 		parts = append(parts, keyStyle.Render(" "+pairs[i]+" ")+" "+pairs[i+1])
 	}
-	return cut(strings.Join(parts, "  "), width)
+	line := strings.Join(parts, "  ")
+	for width > 0 && len(parts) > 1 && ansi.StringWidth(line) > width {
+		parts = append(parts[:len(parts)-2], parts[len(parts)-1])
+		line = strings.Join(parts, "  ")
+	}
+	return cut(line, width)
 }
 
 // cut shortens a styled line to width cells.

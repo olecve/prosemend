@@ -210,10 +210,10 @@ func TestRejectedFixShowsAnswer(t *testing.T) {
 	f := &fakeBackend{}
 	m := newTestModel(f, &Choice{Fake: true})
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Start: time.Now(),
-		Input: "short text", Output: "short text", Rejected: true, RejectedAnswer: "long rewrite", Ratio: 0.9})
+		Input: "short text", Output: "short text", Rejected: true, RejectedAnswer: "long rewrite", RejectReason: "changes 90% of the words", Ratio: 0.9})
 	m = send(m, tickMsg(time.Now()))
 	s := screenText(m)
-	for _, want := range []string{"kept original (90% changed)", "changed too much", "Original (kept)", "short text", "Answer (not used)", "long rewrite"} {
+	for _, want := range []string{"kept original: changes 90% of the words", "which fix mode does not allow", "Original (kept)", "short text", "Answer (not used)", "long rewrite"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("dashboard lacks %q:\n%s", want, s)
 		}
@@ -587,11 +587,12 @@ func TestPastedLinkErrors(t *testing.T) {
 		m = send(m, key(string(r)))
 	}
 	m = send(m, key("enter"))
-	if m.linking || called || !strings.Contains(screenText(m), "not a web link") {
-		t.Errorf("bad link: linking %v, fetched %v\n%s", m.linking, called, screenText(m))
+	// The box stays open with the link, to correct it.
+	if !m.linking || string(m.linkText) != "not a link" || called || !strings.Contains(screenText(m), "not a web link") {
+		t.Errorf("bad link: linking %v, text %q, fetched %v\n%s", m.linking, string(m.linkText), called, screenText(m))
 	}
 	// esc closes the box without quitting or downloading.
-	m = send(m, key("enter"), key("q"))
+	m = send(m, key("q"))
 	next, cmd := m.Update(key("esc"))
 	m = next.(model)
 	if cmd != nil || m.linking || called {
@@ -678,13 +679,16 @@ func TestPromptScreen(t *testing.T) {
 	if s := screenText(m); !strings.Contains(s, "edited: ") || !strings.Contains(s, "Be brief.") || !strings.Contains(s, "r  reset") {
 		t.Errorf("after editing:\n%s", s)
 	}
+	if !strings.Contains(screenText(m), "saved; the next request uses it") {
+		t.Errorf("no saved note on the prompt screen:\n%s", screenText(m))
+	}
 	if !strings.Contains(logText(f.state), "polish prompt saved") {
 		t.Errorf("log = %q", logText(f.state))
 	}
 
 	// r goes back to the built-in prompt and keeps the edit in a .bak file.
 	m = send(m, key("r"))
-	if s := screenText(m); !strings.Contains(s, "You are an editor") {
+	if s := screenText(m); !strings.Contains(s, "You are an editor") || !strings.Contains(s, "your edit is in") {
 		t.Errorf("after reset:\n%s", s)
 	}
 	if _, err := os.Stat(prompts.Polish + ".bak"); err != nil {
@@ -758,5 +762,66 @@ func TestPickerShowsModelPage(t *testing.T) {
 			!strings.HasSuffix(c.URL, "/"+c.File) || c.Size <= 0 {
 			t.Errorf("bad catalog entry %+v", c)
 		}
+	}
+}
+
+func TestPickerEscGoesBackToTheDashboard(t *testing.T) {
+	f := &fakeBackend{}
+	m := newTestModel(f, &Choice{Fake: true})
+	// esc on the dashboard does nothing; m opens the picker.
+	m = send(m, key("esc"))
+	if m.screen != screenDashboard {
+		t.Fatal("esc left the dashboard")
+	}
+	m = send(m, key("m"))
+	if s := screenText(m); m.screen != screenPicker || !strings.Contains(s, "esc  back") {
+		t.Fatalf("picker from the dashboard:\n%s", s)
+	}
+	next, cmd := m.Update(key("esc"))
+	if m = next.(model); cmd != nil || m.screen != screenDashboard {
+		t.Errorf("esc in the picker: quit %v, screen %v", cmd != nil, m.screen)
+	}
+}
+
+func TestPickerEnterSaysWhatItDoes(t *testing.T) {
+	f := fileBackend(t)
+	m := newDownloadModel(f, func(context.Context, string, string, func(int64, int64)) (string, error) { return "", nil })
+	if s := screenText(m); !strings.Contains(s, "enter  download") {
+		t.Errorf("on a catalog row:\n%s", s)
+	}
+	for !m.items[m.cursor].choice.Fake {
+		m = send(m, key("down"))
+	}
+	if s := screenText(m); !strings.Contains(s, "enter  start") {
+		t.Errorf("on the fake engine:\n%s", s)
+	}
+}
+
+func TestKeyBarDropsWholePairsAndKeepsTheLast(t *testing.T) {
+	full := ansi.Strip(keyBar(0, "f", "try fix", "p", "try polish", "m", "models", "q", "quit"))
+	narrow := ansi.Strip(keyBar(30, "f", "try fix", "p", "try polish", "m", "models", "q", "quit"))
+	if !strings.Contains(full, "m  models") || ansi.StringWidth(narrow) > 30 {
+		t.Fatalf("full %q, narrow %q", full, narrow)
+	}
+	if !strings.HasSuffix(narrow, "q  quit") || strings.Contains(narrow, "…") || strings.Contains(narrow, "models") {
+		t.Errorf("narrow key bar = %q", narrow)
+	}
+}
+
+func TestPromptScrollStopsAtTheEnd(t *testing.T) {
+	dir := t.TempDir()
+	prompts := &engine.PromptFiles{Fix: filepath.Join(dir, "prompt-fix.md"), Polish: filepath.Join(dir, "prompt-polish.md")}
+	f := &fakeBackend{}
+	f.state = NewState()
+	m := newModel(Options{Backend: f, State: f.state, Version: "test", Start: &Choice{Fake: true}, Prompts: prompts})
+	m.width, m.height = 60, 12
+	m = send(m, key("v"))
+	for range 200 {
+		m = send(m, key("down"))
+	}
+	end := m.promptScroll
+	m = send(m, key("up"))
+	if m.promptScroll != end-1 || end == 0 {
+		t.Errorf("after 200 downs the scroll is %d, after one up %d", end, m.promptScroll)
 	}
 }
