@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -75,6 +76,108 @@ func newBridge(t *testing.T) *bridge {
 		state:     tui.NewState(),
 		sw:        &engine.Switch{},
 	}
+}
+
+// TestMain lets the test binary act as a llama-server that fails to load
+// its model, when PROSEMEND_TEST_BAD_LLAMA is set.
+func TestMain(m *testing.M) {
+	if os.Getenv("PROSEMEND_TEST_BAD_LLAMA") == "1" {
+		fmt.Println("llama_model_load: error loading model: failed to load model")
+		os.Exit(1)
+	}
+	os.Exit(m.Run())
+}
+
+// waitFor polls cond for up to 10 seconds.
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func logged(b *bridge, part string) bool {
+	for _, l := range b.state.Logs() {
+		if strings.Contains(l.Text, part) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestBridgeGoesBackWhenTheModelDoesNotLoad(t *testing.T) {
+	b := newBridge(t)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.llamaBin = exe
+	t.Setenv("PROSEMEND_TEST_BAD_LLAMA", "1")
+	model := filepath.Join(b.modelsDir, "broken.gguf")
+	if err := os.WriteFile(model, []byte("not a model"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Start(tui.Choice{Fake: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Start(tui.Choice{Model: model}); err != nil {
+		t.Fatalf("llama-server should start, and fail later: %v", err)
+	}
+	waitFor(t, "going back to the fake engine", func() bool { return logged(b, "going back to the fake engine") })
+	waitFor(t, "the fake engine", func() bool { return b.sw.Name() == "fake" && b.state.Status().Ready })
+	if !logged(b, "broken.gguf did not load") || !logged(b, "failed to load model") {
+		t.Errorf("log = %+v", b.state.Logs())
+	}
+	b.Close()
+}
+
+func TestBridgeGoesBackWhenLlamaServerCannotRun(t *testing.T) {
+	b := newBridge(t)
+	b.llamaBin = filepath.Join(t.TempDir(), "llama-server")
+	if err := os.WriteFile(b.llamaBin, []byte("not a program"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	model := filepath.Join(b.modelsDir, "m.gguf")
+	if err := os.WriteFile(model, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Start(tui.Choice{Fake: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Start(tui.Choice{Model: model}); err == nil {
+		t.Fatal("want an error from a llama-server that cannot run")
+	}
+	if b.sw.Name() != "fake" || !b.state.Status().Ready || !logged(b, "going back to the fake engine") {
+		t.Errorf("engine %s, status %+v, log %+v", b.sw.Name(), b.state.Status(), b.state.Logs())
+	}
+}
+
+// With nothing that worked before, a failed model stays failed.
+func TestBridgeFirstModelFailureStaysVisible(t *testing.T) {
+	b := newBridge(t)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.llamaBin = exe
+	t.Setenv("PROSEMEND_TEST_BAD_LLAMA", "1")
+	model := filepath.Join(b.modelsDir, "broken.gguf")
+	if err := os.WriteFile(model, []byte("not a model"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Start(tui.Choice{Model: model}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the failure", func() bool { return b.state.Status().Err != "" })
+	time.Sleep(200 * time.Millisecond)
+	if logged(b, "going back") || len(b.state.Status().Detail) == 0 {
+		t.Errorf("status %+v, log %+v", b.state.Status(), b.state.Logs())
+	}
+	b.Close()
 }
 
 func TestBridgeModels(t *testing.T) {

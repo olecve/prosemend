@@ -124,6 +124,8 @@ hotkey is macOS only; `prosemend.exe fix` works from scripts and other hotkey to
   reasoning model (one that thinks before it answers), its reasoning. Gemma and Llama models answer directly and
   give none. Like the texts, the reasoning is only shown, never logged.
 
+- **Switching models:** the running model stops before the new one loads, as both may not fit in memory. If the new
+  one fails to load, the log says why and prosemend goes back to the model that worked.
 - **Keys:** `m` opens the model picker, and `esc` there comes back. When the window is narrow, the key bar leaves
   out keys from the end but always shows `quit` or `back`.
 

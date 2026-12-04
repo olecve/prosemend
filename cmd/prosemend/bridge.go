@@ -34,9 +34,12 @@ type bridge struct {
 	starting sync.Mutex
 	mu       sync.Mutex
 	closed   bool // set by Close; Start refuses after it
-	proc     *llama.Process
-	cancel   context.CancelFunc // stops the current watch goroutine
-	watched  sync.WaitGroup
+	// working is the last choice that got ready, to go back to when the
+	// next one fails to start or to load its model; nil before.
+	working *tui.Choice
+	proc    *llama.Process
+	cancel  context.CancelFunc // stops the current watch goroutine
+	watched sync.WaitGroup
 }
 
 func (b *bridge) Addr() string      { return b.addr }
@@ -67,21 +70,39 @@ func (b *bridge) Models() []tui.ModelFile {
 
 // Start stops the running engine and starts the chosen one. It checks the
 // choice first, so a model that cannot start leaves the running engine
-// alone.
+// alone. Both models do not fit in memory at once, so the running one stops
+// before the new one loads; if the new one then fails, to start here or to
+// load its model in watch, prosemend goes back to the one that worked.
 func (b *bridge) Start(c tui.Choice) error {
 	b.starting.Lock()
 	defer b.starting.Unlock()
 	b.mu.Lock()
-	closed := b.closed
+	closed, working := b.closed, b.working
 	b.mu.Unlock()
 	if closed {
 		return errors.New("prosemend is quitting")
 	}
+	err := b.start(c)
+	if errors.Is(err, errStopped) && working != nil && *working != c {
+		b.state.Errorf("%v", err)
+		b.goBack(*working)
+	}
+	return err
+}
+
+// errStopped marks a start that failed after the running engine stopped.
+var errStopped = errors.New("the previous engine was stopped")
+
+// start is Start without the lock and the way back.
+func (b *bridge) start(c tui.Choice) error {
 	if c.Fake {
 		b.Stop()
 		b.sw.Set(engine.Fake{Delay: 150 * time.Millisecond})
 		b.state.SetStatus(tui.Status{Engine: "fake", Ready: true})
 		b.state.Logf("started the fake engine")
+		b.mu.Lock()
+		b.working = &c
+		b.mu.Unlock()
 		return nil
 	}
 
@@ -92,7 +113,6 @@ func (b *bridge) Start(c tui.Choice) error {
 	if _, err := os.Stat(c.Model); err != nil {
 		return fmt.Errorf("model not found: %s", c.Model)
 	}
-	b.Stop()
 	port, err := llama.FreePort()
 	if err != nil {
 		return fmt.Errorf("finding a free port for llama-server: %w", err)
@@ -103,9 +123,10 @@ func (b *bridge) Start(c tui.Choice) error {
 	if err != nil {
 		return err
 	}
+	b.Stop()
 	proc := &llama.Process{Bin: bin, Model: c.Model, Port: port, ContextSize: b.ctxSize, APIKey: key}
 	if err := proc.Start(); err != nil {
-		return err
+		return fmt.Errorf("%w (%w)", err, errStopped)
 	}
 	eng := &engine.Llama{BaseURL: proc.URL(), Model: filepath.Base(c.Model), APIKey: key, Think: b.think}
 	b.sw.Set(eng)
@@ -119,13 +140,43 @@ func (b *bridge) Start(c tui.Choice) error {
 	b.watched.Add(1)
 	go func() {
 		defer b.watched.Done()
-		b.watch(ctx, proc, eng)
+		b.watch(ctx, proc, eng, c)
 	}()
 	return nil
 }
 
+// goBack starts the choice that worked before, after another one failed.
+func (b *bridge) goBack(c tui.Choice) {
+	b.state.Logf("going back to %s", choiceName(c))
+	if err := b.start(c); err != nil {
+		b.state.Errorf("going back to %s failed: %v", choiceName(c), err)
+	}
+}
+
+// loadFailed runs when proc exited before its model loaded. Unless prosemend
+// quits or the user has started something else meanwhile, it goes back to
+// the choice that worked before.
+func (b *bridge) loadFailed(proc *llama.Process, failed tui.Choice) {
+	b.starting.Lock()
+	defer b.starting.Unlock()
+	b.mu.Lock()
+	current, closed, working := b.proc, b.closed, b.working
+	b.mu.Unlock()
+	if closed || current != proc || working == nil || *working == failed {
+		return
+	}
+	b.goBack(*working)
+}
+
+func choiceName(c tui.Choice) string {
+	if c.Fake {
+		return "the fake engine"
+	}
+	return filepath.Base(c.Model)
+}
+
 // watch keeps the status in step with llama-server until ctx ends.
-func (b *bridge) watch(ctx context.Context, proc *llama.Process, eng *engine.Llama) {
+func (b *bridge) watch(ctx context.Context, proc *llama.Process, eng *engine.Llama, c tui.Choice) {
 	t := time.NewTicker(500 * time.Millisecond)
 	defer t.Stop()
 	ready := false
@@ -144,7 +195,15 @@ func (b *bridge) watch(ctx context.Context, proc *llama.Process, eng *engine.Lla
 				b.sw.Set(nil)
 			}
 			b.state.SetStatus(tui.Status{Engine: eng.Name(), Err: err.Error(), Detail: lastLines(proc.Tail(), 8)})
-			b.state.Errorf("%v", err)
+			if ready {
+				b.state.Errorf("%v", err)
+				return
+			}
+			// The model did not load. Its output says why, while loading,
+			// before any text was sent: the last line goes into the log,
+			// as the header will show the engine prosemend goes back to.
+			b.state.Errorf("%s did not load: %v%s", choiceName(c), err, lastLineNote(proc.Tail()))
+			go b.loadFailed(proc, c) // it stops this watch: not from inside it
 			return
 		}
 		// Memory changes slowly; ps every 2 seconds is enough.
@@ -189,6 +248,19 @@ func (b *bridge) watch(ctx context.Context, proc *llama.Process, eng *engine.Lla
 			b.state.SetStatus(st)
 		}
 	}
+}
+
+// lastLineNote is ": " and the last non-empty output line, cut short, or "".
+func lastLineNote(lines []string) string {
+	for i := len(lines) - 1; i >= 0; i-- {
+		if l := strings.TrimSpace(lines[i]); l != "" {
+			if r := []rune(l); len(r) > 120 {
+				l = string(r[:120]) + "…"
+			}
+			return ": " + l
+		}
+	}
+	return ""
 }
 
 func lastLines(lines []string, n int) []string {
