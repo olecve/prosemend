@@ -13,6 +13,9 @@ import (
 type Message struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
+	// ReasoningContent is a reasoning model's thinking, which llama-server
+	// separates from the answer. Only in answers.
+	ReasoningContent string `json:"reasoning_content,omitempty"`
 }
 
 // The model is a chat model, so without care it treats the text as a

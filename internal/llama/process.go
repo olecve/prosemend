@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -206,12 +207,38 @@ func (p *Process) Stop(timeout time.Duration) {
 // Tail returns llama-server's last output lines, to explain a failure.
 func (p *Process) Tail() []string { return p.tail.lines() }
 
+// Offload returns how many of the model's layers llama-server put on the
+// GPU, from the line it prints while loading ("offloaded 35/35 layers to
+// GPU"). ok is false until that line appears.
+func (p *Process) Offload() (gpu, total int, ok bool) {
+	p.tail.mu.Lock()
+	defer p.tail.mu.Unlock()
+	return p.tail.gpuLayers, p.tail.totalLayers, p.tail.totalLayers > 0
+}
+
+// Memory returns how much RAM llama-server uses (its resident set, the
+// working set on Windows). With Metal, Apple GPUs share this memory.
+func (p *Process) Memory() (uint64, error) {
+	p.mu.Lock()
+	cmd := p.cmd
+	p.mu.Unlock()
+	if cmd == nil || cmd.Process == nil {
+		return 0, errors.New("llama-server is not running")
+	}
+	return processMemory(cmd.Process.Pid)
+}
+
 // tail keeps the last tailLines lines written to it.
 type tail struct {
 	mu      sync.Mutex
 	partial bytes.Buffer
 	buf     []string
+	// From the "offloaded N/M layers to GPU" line, which scrolls out of
+	// buf soon after loading.
+	gpuLayers, totalLayers int
 }
+
+var offloadRE = regexp.MustCompile(`offloaded (\d+)/(\d+) layers to GPU`)
 
 const tailLines = 40
 
@@ -228,7 +255,12 @@ func (t *tail) Write(b []byte) (int, error) {
 			t.partial.WriteString(rest)
 			break
 		}
-		t.buf = append(t.buf, strings.TrimRight(line, "\r\n"))
+		line = strings.TrimRight(line, "\r\n")
+		if m := offloadRE.FindStringSubmatch(line); m != nil {
+			t.gpuLayers, _ = strconv.Atoi(m[1])
+			t.totalLayers, _ = strconv.Atoi(m[2])
+		}
+		t.buf = append(t.buf, line)
 		if len(t.buf) > tailLines {
 			t.buf = t.buf[len(t.buf)-tailLines:]
 		}

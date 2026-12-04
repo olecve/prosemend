@@ -40,6 +40,7 @@ func fakeServer() {
 		fmt.Fprintln(os.Stderr, "error: failed to load model")
 		os.Exit(1)
 	}
+	fmt.Println("load_tensors: offloaded 33/35 layers to GPU")
 	fmt.Println("main: server is listening")
 	// Bind to the host prosemend asked for, so a wrong --host fails the
 	// test. Like llama-server, /health is public and the rest needs the key.
@@ -106,8 +107,8 @@ func TestKeyIsNeededForCorrections(t *testing.T) {
 		t.Error("a wrong key was accepted")
 	}
 	got, err := (&engine.Llama{BaseURL: p.URL(), APIKey: "right"}).Correct(context.Background(), engine.Request{Text: "x"})
-	if err != nil || got != "fixed" {
-		t.Errorf("with the key: %q, %v", got, err)
+	if err != nil || got.Text != "fixed" {
+		t.Errorf("with the key: %+v, %v", got, err)
 	}
 }
 
@@ -143,6 +144,12 @@ func TestStartHealthStop(t *testing.T) {
 	}
 	if exited, _ := p.Exited(); exited {
 		t.Fatal("exited while running")
+	}
+	if gpu, total, ok := p.Offload(); !ok || gpu != 33 || total != 35 {
+		t.Errorf("Offload = %d/%d, %v", gpu, total, ok)
+	}
+	if mem, err := p.Memory(); err != nil || mem < 1<<20 {
+		t.Errorf("Memory = %d, %v", mem, err)
 	}
 	p.Stop(2 * time.Second)
 	if exited, _ := p.Exited(); !exited {
@@ -199,5 +206,23 @@ func TestTail(t *testing.T) {
 	}
 	if got := tl.lines(); len(got) != tailLines || got[len(got)-1] != "line 99" {
 		t.Errorf("after many lines: %d lines, last %q", len(got), got[len(got)-1])
+	}
+}
+
+func TestOffloadLine(t *testing.T) {
+	var tl tail
+	if tl.totalLayers != 0 {
+		t.Fatal("known before any output")
+	}
+	fmt.Fprint(&tl, "llama_model_load: loading\nload_tensors: offloaded 0/27 layers to GPU\r\n")
+	if tl.gpuLayers != 0 || tl.totalLayers != 27 {
+		t.Errorf("CPU only: %d/%d", tl.gpuLayers, tl.totalLayers)
+	}
+	// The line is remembered after it scrolls out of the tail.
+	for i := range tailLines + 5 {
+		fmt.Fprintf(&tl, "line %d\n", i)
+	}
+	if tl.totalLayers != 27 {
+		t.Error("forgotten after scrolling")
 	}
 }

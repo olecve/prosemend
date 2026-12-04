@@ -62,7 +62,7 @@ func (f *fakeBackend) Start(c Choice) error {
 func (f *fakeBackend) Try(mode engine.Mode, text string) {
 	f.tries = append(f.tries, string(mode)+":"+text)
 	out, _ := engine.Fake{}.Correct(context.Background(), engine.Request{Mode: mode, Text: text})
-	f.state.AddEvent(server.Event{ID: "r1", Mode: mode, Start: time.Now(), Input: text, Output: out})
+	f.state.AddEvent(server.Event{ID: "r1", Mode: mode, Start: time.Now(), Input: text, Output: out.Text})
 }
 
 func newTestModel(f *fakeBackend, start *Choice) model {
@@ -711,4 +711,33 @@ func logText(st *State) string {
 		b.WriteString(l.Text + "\n")
 	}
 	return b.String()
+}
+
+func TestDashboardShowsHardwareSpeedAndReasoning(t *testing.T) {
+	f := &fakeBackend{}
+	m := newTestModel(f, &Choice{Fake: true})
+	f.state.SetStatus(Status{Engine: "llama-server (m.gguf)", Ready: true, GPULayers: 35, TotalLayers: 35, Memory: 2803 << 20})
+	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Start: time.Now(), Duration: 900 * time.Millisecond,
+		Input: "i saw cat", Output: "I saw a cat", TokensPerSec: 41.6, Tokens: 5, Reasoning: "Adds the missing article."})
+	m = send(m, tickMsg(time.Now()))
+	s := screenText(m)
+	for _, want := range []string{"GPU 35/35 layers", "RAM 2.74 GB", "900 ms   42 tok/s", "Model's reasoning", "Adds the missing article."} {
+		if !strings.Contains(s, want) {
+			t.Errorf("dashboard lacks %q:\n%s", want, s)
+		}
+	}
+	for _, c := range []struct {
+		st   Status
+		want string
+	}{
+		{Status{TotalLayers: 27}, "CPU only"},
+		{Status{GPULayers: 10, TotalLayers: 27}, "GPU 10/27 layers"},
+	} {
+		if got := ansi.Strip(hardware(c.st)); !strings.Contains(got, c.want) {
+			t.Errorf("hardware(%+v) = %q, want %q", c.st, got, c.want)
+		}
+	}
+	if got := hardware(Status{}); got != "" {
+		t.Errorf("unknown hardware shown as %q", got)
+	}
 }

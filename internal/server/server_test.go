@@ -21,9 +21,9 @@ type rewriter struct {
 
 func (r *rewriter) Name() string                 { return "rewriter" }
 func (r *rewriter) Health(context.Context) error { return nil }
-func (r *rewriter) Correct(_ context.Context, req engine.Request) (string, error) {
+func (r *rewriter) Correct(_ context.Context, req engine.Request) (engine.Answer, error) {
 	r.got = req
-	return r.answer, nil
+	return engine.Answer{Text: r.answer}, nil
 }
 
 func newTest(t *testing.T, s *Server) *httptest.Server {
@@ -148,12 +148,12 @@ type blocker struct{ release chan struct{} }
 
 func (b *blocker) Name() string                 { return "blocker" }
 func (b *blocker) Health(context.Context) error { return nil }
-func (b *blocker) Correct(ctx context.Context, req engine.Request) (string, error) {
+func (b *blocker) Correct(ctx context.Context, req engine.Request) (engine.Answer, error) {
 	select {
 	case <-b.release:
-		return req.Text, nil
+		return engine.Answer{Text: req.Text}, nil
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return engine.Answer{}, ctx.Err()
 	}
 }
 

@@ -31,18 +31,22 @@ func (Fake) Name() string { return "fake" }
 
 func (Fake) Health(context.Context) error { return nil }
 
-func (f Fake) Correct(ctx context.Context, req Request) (string, error) {
+func (f Fake) Correct(ctx context.Context, req Request) (Answer, error) {
 	if f.Delay > 0 {
 		select {
 		case <-time.After(f.Delay):
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return Answer{}, ctx.Err()
 		}
 	}
-	return wordRE.ReplaceAllStringFunc(req.Text, func(w string) string {
+	return Answer{Text: f.fix(req.Text)}, nil
+}
+
+func (Fake) fix(text string) string {
+	return wordRE.ReplaceAllStringFunc(text, func(w string) string {
 		if fixed, ok := fakeFixes[w]; ok {
 			return fixed
 		}
 		return w
-	}), nil
+	})
 }

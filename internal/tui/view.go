@@ -148,7 +148,7 @@ func (m model) dashboardView() string {
 		status = okStyle.Render("● ready")
 	}
 	top = append(top,
-		cut(m.header()+"  "+status+"  "+st.Engine, w),
+		cut(m.header()+"  "+status+"  "+st.Engine+hardware(st), w),
 		cut(dimStyle.Render("API ")+addrStyle.Render(m.opt.Backend.Addr())+dimStyle.Render("  (POST /fix, /polish)"), w),
 	)
 	if m.dl != nil {
@@ -235,7 +235,11 @@ func (m model) eventList(events []server.Event, rows int) []string {
 	var out []string
 	for i := start; i < len(events) && len(out) < rows; i++ {
 		e := events[i]
-		line := fmt.Sprintf("%s  %-4s %-6s %5d ms  %s", e.Start.Format("15:04:05"), e.ID, e.Mode, e.Duration.Milliseconds(), eventSummary(e))
+		speed := "          "
+		if e.TokensPerSec > 0 {
+			speed = fmt.Sprintf("%4.0f tok/s", e.TokensPerSec)
+		}
+		line := fmt.Sprintf("%s  %-4s %-6s %5d ms %s  %s", e.Start.Format("15:04:05"), e.ID, e.Mode, e.Duration.Milliseconds(), speed, eventSummary(e))
 		if i == sel {
 			out = append(out, cut(cursorStyle.Render("▸ ")+line, m.width))
 		} else {
@@ -283,8 +287,14 @@ func (m model) diffView(events []server.Event, rows int) []string {
 		return append(out, m.block("Answer (not used)", renderSide(chunks, textdiff.Insert), rows/2)...)
 	}
 	chunks := textdiff.Words(e.Input, e.Output)
-	out = append(out, m.block("Original", renderSide(chunks, textdiff.Delete), (rows+1)/2)...)
-	return append(out, m.block(label, renderSide(chunks, textdiff.Insert), rows/2)...)
+	if e.Reasoning == "" {
+		out = append(out, m.block("Original", renderSide(chunks, textdiff.Delete), (rows+1)/2)...)
+		return append(out, m.block(label, renderSide(chunks, textdiff.Insert), rows/2)...)
+	}
+	// A reasoning model's thinking goes last, in what room is left.
+	out = append(out, m.block("Original", renderSide(chunks, textdiff.Delete), (rows+2)/3)...)
+	out = append(out, m.block(label, renderSide(chunks, textdiff.Insert), (rows+1)/3)...)
+	return append(out, m.block("Model's reasoning", dimStyle.Render(e.Reasoning), rows/3)...)
 }
 
 // block shows a label and a wrapped, indented text in at most rows lines.
@@ -314,6 +324,25 @@ func (m model) logView(rows int) []string {
 			text = dimStyle.Render(text)
 		}
 		out = append(out, cut("  "+text, m.width))
+	}
+	return out
+}
+
+// hardware sums up where the model runs and the RAM llama-server uses:
+// "  GPU 35/35 layers  RAM 2.61 GB". CPU-only is a warning: it is slow.
+func hardware(st Status) string {
+	var out string
+	switch {
+	case st.TotalLayers == 0:
+	case st.GPULayers == 0:
+		out += "  " + warnStyle.Render("CPU only")
+	case st.GPULayers < st.TotalLayers:
+		out += "  " + warnStyle.Render(fmt.Sprintf("GPU %d/%d layers", st.GPULayers, st.TotalLayers))
+	default:
+		out += "  " + okStyle.Render(fmt.Sprintf("GPU %d/%d layers", st.GPULayers, st.TotalLayers))
+	}
+	if st.Memory > 0 {
+		out += dimStyle.Render("  RAM " + humanSize(int64(st.Memory)))
 	}
 	return out
 }

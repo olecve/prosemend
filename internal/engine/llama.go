@@ -115,56 +115,72 @@ type chatResponse struct {
 	Error *struct {
 		Message string `json:"message"`
 	} `json:"error"`
+	// Timings is llama-server's own report on the request.
+	Timings *struct {
+		PredictedN         int     `json:"predicted_n"`
+		PredictedPerSecond float64 `json:"predicted_per_second"`
+	} `json:"timings"`
 }
 
-func (l *Llama) Correct(ctx context.Context, req Request) (string, error) {
+func (l *Llama) Correct(ctx context.Context, req Request) (Answer, error) {
 	body, err := json.Marshal(chatRequest{
 		Messages:    Messages(req),
 		Temperature: 0,
 		MaxTokens:   maxTokens(req.Text),
 	})
 	if err != nil {
-		return "", err
+		return Answer{}, err
 	}
 	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, l.url("/v1/chat/completions"), bytes.NewReader(body))
 	if err != nil {
-		return "", err
+		return Answer{}, err
 	}
 	hreq.Header.Set("Content-Type", "application/json")
 	l.auth(hreq)
 	resp, err := l.client().Do(hreq)
 	if err != nil {
-		return "", fmt.Errorf("llama-server: %w", err)
+		return Answer{}, fmt.Errorf("llama-server: %w", err)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
-		return "", fmt.Errorf("llama-server: reading answer: %w", err)
+		return Answer{}, fmt.Errorf("llama-server: reading answer: %w", err)
 	}
 	var out chatResponse
 	jsonErr := json.Unmarshal(raw, &out)
 	if resp.StatusCode != http.StatusOK {
 		if jsonErr == nil && out.Error != nil && out.Error.Message != "" {
-			return "", fmt.Errorf("llama-server: HTTP %d: %s", resp.StatusCode, upstreamMessage(out.Error.Message))
+			return Answer{}, fmt.Errorf("llama-server: HTTP %d: %s", resp.StatusCode, upstreamMessage(out.Error.Message))
 		}
-		return "", fmt.Errorf("llama-server: HTTP %d", resp.StatusCode)
+		return Answer{}, fmt.Errorf("llama-server: HTTP %d", resp.StatusCode)
 	}
 	if jsonErr != nil {
-		return "", fmt.Errorf("llama-server: unexpected answer: %w", jsonErr)
+		return Answer{}, fmt.Errorf("llama-server: unexpected answer: %w", jsonErr)
 	}
 	if len(out.Choices) == 0 {
-		return "", errors.New("llama-server: answer has no choices")
+		return Answer{}, errors.New("llama-server: answer has no choices")
 	}
 	choice := out.Choices[0]
 	if choice.FinishReason == "length" {
 		// A cut answer would replace the end of the text with nothing.
-		return "", errors.New("llama-server: the answer was cut off; the text is too long for the model's context (-ctx)")
+		return Answer{}, errors.New("llama-server: the answer was cut off; the text is too long for the model's context (-ctx)")
 	}
 	answer := cleanAnswer(req.Text, choice.Message.Content)
 	if strings.TrimSpace(answer) == "" {
-		return "", errors.New("llama-server: empty answer")
+		return Answer{}, errors.New("llama-server: empty answer")
 	}
-	return answer, nil
+	a := Answer{Text: answer, Reasoning: strings.TrimSpace(choice.Message.ReasoningContent)}
+	if a.Reasoning == "" && !strings.Contains(req.Text, "<think>") {
+		// Without llama-server's reasoning parser, the thinking comes
+		// inline; cleanAnswer has removed it from the answer.
+		if m := thinkRE.FindString(choice.Message.Content); m != "" {
+			a.Reasoning = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(m, "<think>"), "</think>"))
+		}
+	}
+	if t := out.Timings; t != nil {
+		a.Tokens, a.TokensPerSec = t.PredictedN, t.PredictedPerSecond
+	}
+	return a, nil
 }
 
 // maxTokens bounds the answer length: a correction is about as long as the

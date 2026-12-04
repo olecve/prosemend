@@ -49,6 +49,11 @@ type Status struct {
 	Err string
 	// Detail is shown under Err, for example llama-server's last lines.
 	Detail []string
+	// GPULayers of TotalLayers model layers run on the GPU. TotalLayers is
+	// 0 until llama-server reports it.
+	GPULayers, TotalLayers int
+	// Memory is the RAM llama-server uses, 0 if unknown.
+	Memory uint64
 }
 
 // LogLine is one line of the dashboard's log.

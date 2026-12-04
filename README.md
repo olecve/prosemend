@@ -108,6 +108,16 @@ hotkey is macOS only; `prosemend.exe fix` works from scripts and other hotkey to
 | `fix` | `POST /fix` | Spelling, grammar, punctuation, articles. Keeps your wording. If the answer rewrites more than 30% of the words (`-max-fix-change`), the original text is kept. Typo fixes like `teh` → `the` do not count as rewriting. |
 | `polish` | `POST /polish` | Rewrites for clarity. Put a few paragraphs of your own writing in `style.md` to match your style. The file is read on every request. |
 
+## Dashboard
+
+- **Header:** where the model runs and the RAM `llama-server` uses, like `GPU 35/35 layers  RAM 2.61 GB`, from the
+  line `llama-server` prints while loading. `CPU only` (in yellow, also in the log) means it found no usable GPU and
+  is slow; on Windows, update the GPU driver.
+- **Recent requests:** the time and the generation speed in tokens per second, as `llama-server` reports it.
+- **Changes:** the original with removed words in red, the fixed text with added words in green, and, for a
+  reasoning model (one that thinks before it answers), its reasoning. Gemma and Llama models answer directly and
+  give none. Like the texts, the reasoning is only shown, never logged.
+
 ## Prompts
 
 Press `v` on the dashboard to see the system prompt each mode sends to the model; `tab` switches between `fix` and

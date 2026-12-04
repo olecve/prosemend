@@ -49,8 +49,21 @@ type Engine interface {
 	Name() string
 	// Health returns nil when the engine can accept requests.
 	Health(ctx context.Context) error
-	// Correct returns the corrected text.
-	Correct(ctx context.Context, req Request) (string, error)
+	// Correct returns the corrected text, with numbers about the answer
+	// when the engine reports them.
+	Correct(ctx context.Context, req Request) (Answer, error)
+}
+
+// Answer is an engine's corrected text and what it reports about it.
+type Answer struct {
+	Text string
+	// Reasoning is what a reasoning model thought before answering, or "".
+	// It quotes the user's text, so it is shown but never logged.
+	Reasoning string
+	// Tokens is the number of tokens the model generated, 0 if unknown.
+	Tokens int
+	// TokensPerSec is the generation speed, 0 if unknown.
+	TokensPerSec float64
 }
 
 // ErrNotReady marks a Health error that is expected to clear by itself, for
@@ -103,10 +116,10 @@ func (s *Switch) Health(ctx context.Context) error {
 	return e.Health(ctx)
 }
 
-func (s *Switch) Correct(ctx context.Context, req Request) (string, error) {
+func (s *Switch) Correct(ctx context.Context, req Request) (Answer, error) {
 	e := s.Get()
 	if e == nil {
-		return "", NotReady("no engine started")
+		return Answer{}, NotReady("no engine started")
 	}
 	return e.Correct(ctx, req)
 }

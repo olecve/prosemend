@@ -128,7 +128,9 @@ func (b *bridge) watch(ctx context.Context, proc *llama.Process, eng *engine.Lla
 	t := time.NewTicker(500 * time.Millisecond)
 	defer t.Stop()
 	ready := false
-	for {
+	var mem uint64
+	offloadLogged := false
+	for tick := 0; ; tick++ {
 		select {
 		case <-ctx.Done():
 			return
@@ -144,6 +146,27 @@ func (b *bridge) watch(ctx context.Context, proc *llama.Process, eng *engine.Lla
 			b.state.Errorf("%v", err)
 			return
 		}
+		// Memory changes slowly; ps every 2 seconds is enough.
+		if tick%4 == 0 {
+			if m, err := proc.Memory(); err == nil {
+				mem = m
+			}
+		}
+		st := tui.Status{Engine: eng.Name(), Memory: mem}
+		if gpu, total, ok := proc.Offload(); ok {
+			st.GPULayers, st.TotalLayers = gpu, total
+			if !offloadLogged {
+				offloadLogged = true
+				switch {
+				case gpu == 0:
+					b.state.Errorf("the model runs on the CPU only, which is slow: llama-server found no usable GPU (update the GPU driver)")
+				case gpu < total:
+					b.state.Logf("%d of %d model layers run on the GPU; the rest on the CPU", gpu, total)
+				default:
+					b.state.Logf("the model runs on the GPU (%d/%d layers)", gpu, total)
+				}
+			}
+		}
 		hctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		err := eng.Health(hctx)
 		cancel()
@@ -155,12 +178,14 @@ func (b *bridge) watch(ctx context.Context, proc *llama.Process, eng *engine.Lla
 				b.state.Logf("llama-server is ready")
 			}
 			ready = true
-			b.state.SetStatus(tui.Status{Engine: eng.Name(), Ready: true})
+			st.Ready = true
+			b.state.SetStatus(st)
 		case errors.Is(err, engine.ErrNotReady):
-			b.state.SetStatus(tui.Status{Engine: eng.Name()})
+			b.state.SetStatus(st)
 		default:
 			ready = false
-			b.state.SetStatus(tui.Status{Engine: eng.Name(), Err: err.Error()})
+			st.Err = err.Error()
+			b.state.SetStatus(st)
 		}
 	}
 }

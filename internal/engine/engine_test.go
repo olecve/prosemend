@@ -28,8 +28,8 @@ func TestFake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "I will receive the parcel, which is late."; got != want {
-		t.Errorf("got %q, want %q", got, want)
+	if want := "I will receive the parcel, which is late."; got.Text != want {
+		t.Errorf("got %q, want %q", got.Text, want)
 	}
 }
 
@@ -45,8 +45,8 @@ func TestSwitch(t *testing.T) {
 	if s.Name() != "fake" {
 		t.Errorf("Name = %q", s.Name())
 	}
-	if got, _ := s.Correct(context.Background(), Request{Text: "teh"}); got != "the" {
-		t.Errorf("Correct = %q", got)
+	if got, _ := s.Correct(context.Background(), Request{Text: "teh"}); got.Text != "the" {
+		t.Errorf("Correct = %q", got.Text)
 	}
 }
 
@@ -146,8 +146,8 @@ func TestLlamaCorrect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "I saw a cat\n" {
-		t.Errorf("got %q", got)
+	if got.Text != "I saw a cat\n" {
+		t.Errorf("got %+v", got)
 	}
 	if l.Name() != "llama-server (m.gguf)" {
 		t.Errorf("Name = %q", l.Name())
@@ -289,5 +289,32 @@ func TestMessagesUsePromptOverride(t *testing.T) {
 	}
 	if len(msgs) != len(Messages(Request{Mode: ModePolish, Text: "x"})) {
 		t.Error("an own prompt dropped the examples")
+	}
+}
+
+func TestLlamaReportsReasoningAndSpeed(t *testing.T) {
+	cases := []struct {
+		name    string
+		message map[string]any
+		want    Answer
+	}{
+		{"reasoning field", map[string]any{"content": "I saw a cat", "reasoning_content": " Needs an article. "},
+			Answer{Text: "I saw a cat", Reasoning: "Needs an article.", Tokens: 5, TokensPerSec: 42.5}},
+		{"inline think", map[string]any{"content": "<think>\nNeeds an article.\n</think>\nI saw a cat"},
+			Answer{Text: "I saw a cat", Reasoning: "Needs an article.", Tokens: 5, TokensPerSec: 42.5}},
+		{"no reasoning", map[string]any{"content": "I saw a cat"},
+			Answer{Text: "I saw a cat", Tokens: 5, TokensPerSec: 42.5}},
+	}
+	for _, c := range cases {
+		srv := mockLlama(t, http.StatusOK, func(chatRequest) (int, any) {
+			return http.StatusOK, map[string]any{
+				"choices": []any{map[string]any{"message": c.message, "finish_reason": "stop"}},
+				"timings": map[string]any{"predicted_n": 5, "predicted_per_second": 42.5},
+			}
+		})
+		got, err := (&Llama{BaseURL: srv.URL}).Correct(context.Background(), Request{Mode: ModeFix, Text: "i saw cat"})
+		if err != nil || got != c.want {
+			t.Errorf("%s: got %+v, %v; want %+v", c.name, got, err, c.want)
+		}
 	}
 }

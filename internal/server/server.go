@@ -63,6 +63,12 @@ type Event struct {
 	RejectedAnswer string
 	Ratio          float64
 	Err            error
+	// Reasoning is what a reasoning model thought before answering, or "".
+	Reasoning string
+	// Tokens and TokensPerSec are the engine's generation numbers, 0 when
+	// it does not report them.
+	Tokens       int
+	TokensPerSec float64
 }
 
 // Server handles the API.
@@ -177,11 +183,13 @@ func (s *Server) run(ctx context.Context, mode engine.Mode, text string) (Respon
 	if s.Prompt != nil {
 		req.Prompt = s.Prompt(mode)
 	}
-	out, err := s.Engine.Correct(ctx, req)
+	ans, err := s.Engine.Correct(ctx, req)
 	if err != nil {
 		ev.Err = err
 		return Response{}, err
 	}
+	out := ans.Text
+	ev.Reasoning, ev.Tokens, ev.TokensPerSec = ans.Reasoning, ans.Tokens, ans.TokensPerSec
 	ev.Ratio = textdiff.ChangeRatio(text, out)
 	if mode == engine.ModeFix && ev.Ratio > s.maxFixChange() {
 		ev.Rejected, ev.RejectedAnswer = true, out
