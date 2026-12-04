@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -227,5 +229,65 @@ func TestUpstreamMessageIsShortAndOneLine(t *testing.T) {
 	got := upstreamMessage("bad\nrequest: " + strings.Repeat("secret ", 100))
 	if strings.Contains(got, "\n") || len([]rune(got)) > 161 {
 		t.Errorf("upstreamMessage = %q", got)
+	}
+}
+
+func TestPromptFiles(t *testing.T) {
+	dir := t.TempDir()
+	p := PromptFiles{Fix: filepath.Join(dir, "sub", "fix.md"), Polish: filepath.Join(dir, "polish.md")}
+	if got, custom := p.Active(ModeFix); custom || got != DefaultPrompt(ModeFix) {
+		t.Errorf("no file: Active = %q, %v", got, custom)
+	}
+	// Create writes the built-in prompt, in a new folder too.
+	path, err := p.Create(ModeFix)
+	if err != nil || path != p.Fix {
+		t.Fatalf("Create = %q, %v", path, err)
+	}
+	if got := p.Load(ModeFix); got != strings.TrimSpace(DefaultPrompt(ModeFix)) {
+		t.Errorf("created file = %q", got)
+	}
+	// An edited file wins, and Create keeps it.
+	if err := os.WriteFile(p.Fix, []byte("  My prompt.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Create(ModeFix); err != nil || p.Load(ModeFix) != "My prompt." {
+		t.Errorf("Create replaced an edited file: %q, %v", p.Load(ModeFix), err)
+	}
+	if got, custom := p.Active(ModeFix); !custom || got != "My prompt." {
+		t.Errorf("Active = %q, %v", got, custom)
+	}
+	if got, custom := p.Active(ModePolish); custom || got != DefaultPrompt(ModePolish) {
+		t.Errorf("the polish prompt changed with the fix file: %q", got)
+	}
+	// Reset keeps the edited prompt in a .bak file.
+	if err := p.Reset(ModeFix); err != nil {
+		t.Fatal(err)
+	}
+	if _, custom := p.Active(ModeFix); custom {
+		t.Error("still custom after Reset")
+	}
+	if b, err := os.ReadFile(p.Fix + ".bak"); err != nil || string(b) != "  My prompt.\n" {
+		t.Errorf(".bak = %q, %v", b, err)
+	}
+	if err := p.Reset(ModePolish); err != nil {
+		t.Errorf("Reset with no file: %v", err)
+	}
+	// An empty file means the built-in prompt.
+	if err := os.WriteFile(p.Polish, []byte("\n \n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, custom := p.Active(ModePolish); custom {
+		t.Error("an empty file counts as a prompt")
+	}
+}
+
+func TestMessagesUsePromptOverride(t *testing.T) {
+	msgs := Messages(Request{Mode: ModePolish, Text: "x", Prompt: "My prompt.", Style: "My example."})
+	if !strings.HasPrefix(msgs[0].Content, "My prompt.") || !strings.Contains(msgs[0].Content, "My example.") ||
+		strings.Contains(msgs[0].Content, "You are an editor") {
+		t.Errorf("system prompt = %q", msgs[0].Content)
+	}
+	if len(msgs) != len(Messages(Request{Mode: ModePolish, Text: "x"})) {
+		t.Error("an own prompt dropped the examples")
 	}
 }

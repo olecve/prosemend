@@ -26,7 +26,7 @@ make package   # dist/packages/*.zip: macOS (needs make llamacpp-macos) and Wind
 | `cmd/prosemend` | Flags, `fix`/`polish` client commands, `-plain` mode; `bridge` owns the `engine.Switch` and the llama-server process and implements `tui.Backend` |
 | `internal/server` | The HTTP API: `/fix`, `/polish`, `/health`, the fix rewrite guard, `Event`s for the TUI |
 | `internal/client` | Calls a running server |
-| `internal/engine` | `Engine` interface, `Fake`, `Llama` (llama-server's `/v1/chat/completions`), `Switch`, prompts |
+| `internal/engine` | `Engine` interface, `Fake`, `Llama` (llama-server's `/v1/chat/completions`), `Switch`, prompts and examples (`prompt.go`), `PromptFiles` (edited prompts) |
 | `internal/download` | Model downloads, ported from `dreambridge`: resume via `.part` files, retries, stall timeout, `HF_TOKEN` |
 | `internal/llama` | Finds, starts and stops `llama-server`; keeps its output tail |
 | `internal/textdiff` | Word diff and `ChangeRatio` (typo fixes do not count as rewrites) |
@@ -52,7 +52,7 @@ make package   # dist/packages/*.zip: macOS (needs make llamacpp-macos) and Wind
 - **Tests:** every package has tests; HTTP behavior through `httptest`; llama-server through a mock server or the
   test binary acting as a fake server. Keep tests model-free. Test the UI by calling `Update` with messages and
   checking `View().Content`.
-- **No model files in the repo.** `dist/`, `third_party/`, `models/`, `*.gguf`, `style.md` are ignored.
+- **No model files in the repo.** `dist/`, `third_party/`, `models/`, `*.gguf`, `style.md`, `prompt-*.md` are ignored.
 
 ## Commits
 

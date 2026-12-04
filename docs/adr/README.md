@@ -12,3 +12,4 @@ Format: [MADR 4.0](https://adr.github.io/madr/). Copy [template.md](template.md)
 | [0006](0006-build-llama-server-from-source-and-ship-it.md) | Build llama-server from Source and Ship It | Accepted, partially superseded by ADR 0008 | 2026-12-02 |
 | [0007](0007-download-catalog-models-from-the-picker.md) | Download Catalog Models from the Picker | Accepted | 2026-12-02 |
 | [0008](0008-ship-windows-packages-with-prebuilt-llama-server.md) | Ship Windows Packages with Prebuilt llama-server | Accepted | 2026-12-03 |
+| [0009](0009-editable-prompts-in-files.md) | Editable Prompts in Files | Accepted | 2026-12-04 |

@@ -10,5 +10,8 @@
 
 # Personal style examples for polish mode
 /style.md
+# Edited system prompts (the dashboard's v screen)
+/prompt-*.md
+/prompt-*.md.bak
 
 .DS_Store

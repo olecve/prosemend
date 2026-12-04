@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
@@ -29,6 +30,8 @@ type Options struct {
 	// Download, if set, lets the picker download Catalog models into the
 	// backend's models folder.
 	Download DownloadFunc
+	// Prompts, if set, lets the dashboard show and edit the system prompts.
+	Prompts *engine.PromptFiles
 }
 
 // DownloadFunc downloads rawURL into the models folder as fileName and
@@ -91,6 +94,11 @@ type model struct {
 	follow     bool   // keep the newest event selected
 	inputMode  engine.Mode
 	input      []rune
+
+	// prompt screen, open while promptMode is set
+	promptMode   engine.Mode
+	promptScroll int
+	editCmd      func(path string) *exec.Cmd // tests replace the editor
 }
 
 type tickMsg time.Time
@@ -209,6 +217,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.opt.State.Logf("downloaded %s", filepath.Base(msg.path))
 			m.rescan(msg.path)
 		}
+	case editedMsg:
+		switch _, custom := m.opt.Prompts.Active(msg.mode); {
+		case msg.err != nil:
+			m.opt.State.Errorf("editor: %v (set EDITOR to choose another one)", msg.err)
+		case custom:
+			m.opt.State.Logf("%s prompt saved; the next request uses it", msg.mode)
+		default:
+			m.opt.State.Logf("%s prompt file is empty; the built-in prompt applies", msg.mode)
+		}
 	case tea.PasteMsg:
 		if m.linking {
 			m.linkText = append(m.linkText, []rune(msg.Content)...)
@@ -228,6 +245,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.screen == screenPicker {
 			return m.pickerKey(msg)
+		}
+		if m.promptMode != "" {
+			return m.promptKey(msg)
 		}
 		return m.dashboardKey(msg)
 	}
@@ -321,6 +341,10 @@ func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.inputMode, m.input = engine.ModeFix, nil
 	case "p":
 		m.inputMode, m.input = engine.ModePolish, nil
+	case "v":
+		if m.opt.Prompts != nil {
+			m.promptMode, m.promptScroll = engine.ModeFix, 0
+		}
 	case "up", "k":
 		if n > 0 {
 			m.selectedID = events[max(sel-1, 0)].ID

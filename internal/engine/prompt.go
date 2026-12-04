@@ -1,6 +1,12 @@
 package engine
 
-import "strings"
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+)
 
 // Message is one chat message in the OpenAI-compatible format that
 // llama-server accepts.
@@ -60,9 +66,14 @@ func wrapText(text string) string { return "<text>\n" + text + "\n</text>" }
 // Messages returns the chat messages for req: the system prompt, the
 // examples as earlier turns, then the text.
 func Messages(req Request) []Message {
-	system, examples := fixPrompt, fixExamples
+	system, examples := DefaultPrompt(req.Mode), fixExamples
 	if req.Mode == ModePolish {
-		system, examples = polishPrompt, polishExamples
+		examples = polishExamples
+	}
+	if strings.TrimSpace(req.Prompt) != "" {
+		system = strings.TrimSpace(req.Prompt)
+	}
+	if req.Mode == ModePolish {
 		if style := strings.TrimSpace(req.Style); style != "" {
 			system += "\n\nMatch the style of these examples of the author's own writing:\n\n" + style
 		}
@@ -74,4 +85,80 @@ func Messages(req Request) []Message {
 			Message{Role: "assistant", Content: e.out})
 	}
 	return append(msgs, Message{Role: "user", Content: wrapText(req.Text)})
+}
+
+// DefaultPrompt is the built-in system prompt for mode.
+func DefaultPrompt(mode Mode) string {
+	if mode == ModePolish {
+		return polishPrompt
+	}
+	return fixPrompt
+}
+
+// PromptFiles are files that replace the built-in system prompts. They are
+// read on every request, so edits apply without a restart. A missing or
+// empty file means the built-in prompt.
+type PromptFiles struct {
+	Fix, Polish string
+}
+
+// Path is the prompt file for mode.
+func (p PromptFiles) Path(mode Mode) string {
+	if mode == ModePolish {
+		return p.Polish
+	}
+	return p.Fix
+}
+
+// Load returns the prompt file's text for mode, or "" when there is none
+// or it is empty.
+func (p PromptFiles) Load(mode Mode) string {
+	path := p.Path(mode)
+	if path == "" {
+		return ""
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+// Active returns the system prompt for mode, and whether it comes from the
+// prompt file rather than the built-in one.
+func (p PromptFiles) Active(mode Mode) (prompt string, custom bool) {
+	if s := p.Load(mode); s != "" {
+		return s, true
+	}
+	return DefaultPrompt(mode), false
+}
+
+// Create writes the built-in prompt to mode's file, so it can be edited,
+// unless the file already has a prompt. It returns the file's path.
+func (p PromptFiles) Create(mode Mode) (string, error) {
+	path := p.Path(mode)
+	if path == "" {
+		return "", errors.New("no prompt file is set")
+	}
+	if p.Load(mode) != "" {
+		return path, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return "", err
+	}
+	return path, os.WriteFile(path, []byte(DefaultPrompt(mode)+"\n"), 0o644)
+}
+
+// Reset moves mode's prompt file aside to <file>.bak, so the built-in
+// prompt applies again and the edited one is not lost.
+func (p PromptFiles) Reset(mode Mode) error {
+	path := p.Path(mode)
+	if path == "" {
+		return nil
+	}
+	err := os.Rename(path, path+".bak")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
 }

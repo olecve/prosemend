@@ -71,6 +71,9 @@ type Server struct {
 	// Style returns examples of the user's writing for polish mode. nil
 	// means none.
 	Style func() string
+	// Prompt returns the system prompt for a mode, or "" for the built-in
+	// one. nil means always the built-in ones.
+	Prompt func(engine.Mode) string
 	// MaxFixChange is the largest textdiff.ChangeRatio a fix answer may
 	// have. Above it, the answer is treated as a rewrite and the input is
 	// returned unchanged. 0 means DefaultMaxFixChange.
@@ -170,6 +173,9 @@ func (s *Server) run(ctx context.Context, mode engine.Mode, text string) (Respon
 	req := engine.Request{ID: ev.ID, Mode: mode, Text: text}
 	if mode == engine.ModePolish && s.Style != nil {
 		req.Style = s.Style()
+	}
+	if s.Prompt != nil {
+		req.Prompt = s.Prompt(mode)
 	}
 	out, err := s.Engine.Correct(ctx, req)
 	if err != nil {

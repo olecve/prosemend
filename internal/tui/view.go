@@ -16,9 +16,12 @@ import (
 
 func (m model) View() tea.View {
 	var content string
-	if m.screen == screenPicker {
+	switch {
+	case m.screen == screenPicker:
 		content = m.pickerView()
-	} else {
+	case m.promptMode != "":
+		content = m.promptView()
+	default:
 		content = m.dashboardView()
 	}
 	v := tea.NewView(content)
@@ -169,7 +172,11 @@ func (m model) dashboardView() string {
 		bottom = append(bottom, m.inputLine(),
 			keyBar(w, "enter", "send", "esc", "cancel"))
 	} else {
-		bottom = append(bottom, keyBar(w, "f", "try fix", "p", "try polish", "↑↓", "select", "m", "models", "q", "quit"))
+		keys := []string{"f", "try fix", "p", "try polish", "↑↓", "select"}
+		if m.opt.Prompts != nil {
+			keys = append(keys, "v", "prompts")
+		}
+		bottom = append(bottom, keyBar(w, append(keys, "m", "models", "q", "quit")...))
 	}
 
 	// Split the rest between the request list, the diff and the log.

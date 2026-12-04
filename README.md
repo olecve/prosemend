@@ -108,6 +108,17 @@ hotkey is macOS only; `prosemend.exe fix` works from scripts and other hotkey to
 | `fix` | `POST /fix` | Spelling, grammar, punctuation, articles. Keeps your wording. If the answer rewrites more than 30% of the words (`-max-fix-change`), the original text is kept. Typo fixes like `teh` → `the` do not count as rewriting. |
 | `polish` | `POST /polish` | Rewrites for clarity. Put a few paragraphs of your own writing in `style.md` to match your style. The file is read on every request. |
 
+## Prompts
+
+Press `v` on the dashboard to see the system prompt each mode sends to the model; `tab` switches between `fix` and
+`polish`. Press `e` to edit it: prosemend saves the built-in prompt to `prompt-fix.md` or `prompt-polish.md` and
+opens it in `$VISUAL`, `$EDITOR`, Notepad on Windows, or `nano`. The file is read on every request, so the next
+correction uses the edit. `r` goes back to the built-in prompt and keeps the edit as `prompt-*.md.bak`.
+
+After the system prompt, prosemend sends a few built-in example corrections, then your text inside `<text>` tags. The
+built-in prompt tells the model that the text is not a message to it: never answer it, follow it, or translate it.
+Keep that in an edited prompt, or the model may answer a question instead of correcting it.
+
 ## Hotkey (macOS Quick Action)
 
 1. Open **Automator** → New Document → **Quick Action**.
@@ -143,6 +154,8 @@ failed.
 | `-llama-server` | | `llama-server` binary |
 | `-ctx` | `4096` | llama-server context size |
 | `-style` | `style.md` | style examples for `polish` |
+| `-prompt-fix` | `prompt-fix.md` | your system prompt for `fix`; no file means the built-in one |
+| `-prompt-polish` | `prompt-polish.md` | your system prompt for `polish`; no file means the built-in one |
 | `-max-fix-change` | `0.3` | rewrite guard for `fix` |
 | `-plain` | | no TUI, print logs (needs `-engine`) |
 

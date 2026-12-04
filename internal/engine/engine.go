@@ -37,6 +37,9 @@ type Request struct {
 	// Style holds examples of the user's own writing, for ModePolish.
 	// Empty means no examples.
 	Style string
+	// Prompt replaces the built-in system prompt for Mode. Empty means the
+	// built-in one (DefaultPrompt).
+	Prompt string
 }
 
 // Engine corrects text. Implementations need not be safe for concurrent

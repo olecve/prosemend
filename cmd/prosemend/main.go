@@ -104,6 +104,8 @@ func runServer(args []string) error {
 	llamaBin := fs.String("llama-server", "", "llama-server binary (default: third_party build, next to this program, or PATH)")
 	ctxSize := fs.Int("ctx", 4096, "llama-server context size in tokens")
 	stylePath := fs.String("style", "style.md", "examples of your writing for polish mode")
+	promptFix := fs.String("prompt-fix", "prompt-fix.md", "your system prompt for fix mode; no file means the built-in one")
+	promptPolish := fs.String("prompt-polish", "prompt-polish.md", "your system prompt for polish mode; no file means the built-in one")
 	maxChange := fs.Float64("max-fix-change", server.DefaultMaxFixChange, "largest share of words a fix may change before the original is kept")
 	plain := fs.Bool("plain", false, "no terminal UI: print logs instead")
 	if err := fs.Parse(args); err != nil {
@@ -127,6 +129,7 @@ func runServer(args []string) error {
 		return errors.New("-plain needs -engine")
 	}
 
+	prompts := &engine.PromptFiles{Fix: *promptFix, Polish: *promptPolish}
 	state := tui.NewState()
 	sw := &engine.Switch{}
 	addr := "127.0.0.1:" + strconv.Itoa(*port)
@@ -143,6 +146,7 @@ func runServer(args []string) error {
 	srv := &server.Server{
 		Engine:       sw,
 		Style:        func() string { return readStyle(*stylePath) },
+		Prompt:       prompts.Load,
 		MaxFixChange: *maxChange,
 		OnEvent:      state.AddEvent,
 	}
@@ -162,7 +166,7 @@ func runServer(args []string) error {
 	fetch := func(ctx context.Context, rawURL, fileName string, progress func(done, total int64)) (string, error) {
 		return downloader.Fetch(ctx, download.Request{URL: rawURL, Dir: *modelsDir, FileName: fileName}, progress)
 	}
-	return tui.Run(tui.Options{Backend: b, State: state, Version: version, Start: start, Download: fetch})
+	return tui.Run(tui.Options{Backend: b, State: state, Version: version, Start: start, Download: fetch, Prompts: prompts})
 }
 
 // runPlain starts the engine and prints log lines until interrupted. It

@@ -86,10 +86,11 @@ mac_package() {
 
   cat > "$dir/start.sh" <<'SH'
 #!/bin/sh
-# Starts prosemend with this folder's models and style.md, from anywhere.
+# Starts prosemend with this folder's models, style.md and prompt files, from anywhere.
 # With no arguments it shows the model picker. More flags: ./prosemend -h
 DIR="$(cd "$(dirname "$0")" && pwd)"
-exec "$DIR/prosemend" -models-dir "$DIR/models" -style "$DIR/style.md" "$@"
+exec "$DIR/prosemend" -models-dir "$DIR/models" -style "$DIR/style.md" \
+  -prompt-fix "$DIR/prompt-fix.md" -prompt-polish "$DIR/prompt-polish.md" "$@"
 SH
   cat > "$dir/start-fake.sh" <<'SH'
 #!/bin/sh
@@ -134,7 +135,7 @@ win_package() {
   fi
 
   # CRLF line endings, so Notepad and cmd.exe read them as Windows files.
-  printf '@echo off\r\nrem Starts prosemend with this folder'"'"'s models and style.md.\r\nrem With no arguments it shows the model picker. More flags: prosemend.exe -h\r\n"%%~dp0prosemend.exe" -models-dir "%%~dp0models" -style "%%~dp0style.md" %%*\r\n' > "$dir/start.bat"
+  printf '@echo off\r\nrem Starts prosemend with this folder'"'"'s models, style.md and prompt files.\r\nrem With no arguments it shows the model picker. More flags: prosemend.exe -h\r\n"%%~dp0prosemend.exe" -models-dir "%%~dp0models" -style "%%~dp0style.md" -prompt-fix "%%~dp0prompt-fix.md" -prompt-polish "%%~dp0prompt-polish.md" %%*\r\n' > "$dir/start.bat"
   printf '@echo off\r\nrem Starts prosemend with the fake engine: no model, a few known typos only.\r\n"%%~dp0prosemend.exe" -engine fake %%*\r\n' > "$dir/start-fake.bat"
   readme "$dir" "release $LLAMACPP_WIN_RELEASE, Vulkan" "start.bat (double-click it, or run it in a terminal)" "start-fake.bat" \
 "HOTKEY

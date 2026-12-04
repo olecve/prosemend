@@ -180,3 +180,16 @@ func TestCorrectionTimeout(t *testing.T) {
 		t.Error("a stuck engine did not time out")
 	}
 }
+
+func TestServerSendsPrompt(t *testing.T) {
+	eng := &rewriter{answer: "x"}
+	ts := newTest(t, &Server{Engine: eng, Prompt: func(m engine.Mode) string { return "own " + string(m) }})
+	post(t, ts.URL+"/fix", "text/plain", "x")
+	if eng.got.Prompt != "own fix" {
+		t.Errorf("fix prompt = %q", eng.got.Prompt)
+	}
+	post(t, ts.URL+"/polish", "text/plain", "x")
+	if eng.got.Prompt != "own polish" {
+		t.Errorf("polish prompt = %q", eng.got.Prompt)
+	}
+}

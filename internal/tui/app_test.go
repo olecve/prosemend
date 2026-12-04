@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -633,4 +634,81 @@ func TestRenderSideHighlightsChangedWords(t *testing.T) {
 	if got := ansi.Strip(renderSide(textdiff.Words("a  b", "a b"), textdiff.Delete)); !strings.Contains(got, "·") {
 		t.Errorf("space-only change hidden: %q", got)
 	}
+}
+
+func TestPromptScreen(t *testing.T) {
+	dir := t.TempDir()
+	prompts := &engine.PromptFiles{Fix: filepath.Join(dir, "prompt-fix.md"), Polish: filepath.Join(dir, "prompt-polish.md")}
+	f := &fakeBackend{}
+	f.state = NewState()
+	m := newModel(Options{Backend: f, State: f.state, Version: "test", Start: &Choice{Fake: true}, Prompts: prompts})
+	m.width, m.height = 100, 40
+	if !strings.Contains(screenText(m), "v  prompts") {
+		t.Errorf("no prompts key:\n%s", screenText(m))
+	}
+
+	m = send(m, key("v"))
+	s := screenText(m)
+	for _, want := range []string{"[fix]", "built-in", "You are a proofreader", "e  edit"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("fix prompt screen lacks %q:\n%s", want, s)
+		}
+	}
+	m = send(m, tea.KeyPressMsg{Code: tea.KeyTab})
+	if s := screenText(m); !strings.Contains(s, "[polish]") || !strings.Contains(s, "You are an editor") || !strings.Contains(s, "style.md") {
+		t.Errorf("polish prompt screen:\n%s", s)
+	}
+
+	// e saves the built-in prompt to the file and opens the editor on it.
+	var edited string
+	m.editCmd = func(path string) *exec.Cmd { edited = path; return exec.Command("true") }
+	next, cmd := m.Update(key("e"))
+	m = next.(model)
+	if cmd == nil || edited != prompts.Polish {
+		t.Fatalf("editor not opened on %s (got %q)", prompts.Polish, edited)
+	}
+	if prompts.Load(engine.ModePolish) == "" {
+		t.Error("the built-in prompt was not saved before editing")
+	}
+	// The user edits the prompt; the editor exits.
+	if err := os.WriteFile(prompts.Polish, []byte("Be brief."), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m = send(m, editedMsg{mode: engine.ModePolish})
+	if s := screenText(m); !strings.Contains(s, "edited: ") || !strings.Contains(s, "Be brief.") || !strings.Contains(s, "r  reset") {
+		t.Errorf("after editing:\n%s", s)
+	}
+	if !strings.Contains(logText(f.state), "polish prompt saved") {
+		t.Errorf("log = %q", logText(f.state))
+	}
+
+	// r goes back to the built-in prompt and keeps the edit in a .bak file.
+	m = send(m, key("r"))
+	if s := screenText(m); !strings.Contains(s, "You are an editor") {
+		t.Errorf("after reset:\n%s", s)
+	}
+	if _, err := os.Stat(prompts.Polish + ".bak"); err != nil {
+		t.Error(err)
+	}
+
+	m = send(m, key("esc"))
+	if m.promptMode != "" || !strings.Contains(screenText(m), "Recent requests") {
+		t.Errorf("esc did not go back:\n%s", screenText(m))
+	}
+}
+
+func TestNoPromptsKeyWithoutFiles(t *testing.T) {
+	m := newTestModel(&fakeBackend{}, &Choice{Fake: true})
+	m = send(m, key("v"))
+	if m.promptMode != "" || strings.Contains(screenText(m), "prompts") {
+		t.Error("the prompt screen opened without prompt files")
+	}
+}
+
+func logText(st *State) string {
+	var b strings.Builder
+	for _, l := range st.Logs() {
+		b.WriteString(l.Text + "\n")
+	}
+	return b.String()
 }
