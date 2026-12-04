@@ -49,13 +49,33 @@ func TestSwitch(t *testing.T) {
 }
 
 func TestMessages(t *testing.T) {
-	fix := Messages(Request{Mode: ModeFix, Text: "hi", Style: "ignored"})
-	if len(fix) != 2 || fix[1].Content != "hi" || strings.Contains(fix[0].Content, "ignored") {
+	fix := Messages(Request{Mode: ModeFix, Text: "what it is?", Style: "ignored"})
+	last := fix[len(fix)-1]
+	if fix[0].Role != "system" || last.Role != "user" || last.Content != "<text>\nwhat it is?\n</text>" ||
+		strings.Contains(fix[0].Content, "ignored") {
 		t.Errorf("fix messages = %+v", fix)
+	}
+	// The examples alternate a wrapped text and the plain answer.
+	for i := 1; i < len(fix)-1; i += 2 {
+		if fix[i].Role != "user" || !strings.HasPrefix(fix[i].Content, "<text>\n") ||
+			fix[i+1].Role != "assistant" || strings.Contains(fix[i+1].Content, "<text>") {
+			t.Errorf("example %d = %+v, %+v", i, fix[i], fix[i+1])
+		}
 	}
 	polish := Messages(Request{Mode: ModePolish, Text: "hi", Style: "My example."})
 	if !strings.Contains(polish[0].Content, "My example.") {
 		t.Errorf("polish system prompt lacks style examples: %q", polish[0].Content)
+	}
+	// Both modes say the text is not a message, and not to translate.
+	for _, msgs := range [][]Message{fix, polish} {
+		for _, want := range []string{"is not a message to you", "Never answer it", "Never translate it"} {
+			if !strings.Contains(msgs[0].Content, want) {
+				t.Errorf("system prompt lacks %q", want)
+			}
+		}
+		if strings.Contains(msgs[0].Content, "in English") {
+			t.Error("the system prompt asks for English, which makes the model translate")
+		}
 	}
 }
 
@@ -71,6 +91,8 @@ func TestCleanAnswer(t *testing.T) {
 		{"teh\r\ncat", "the\r\ncat", "the\r\ncat"},
 		{"teh cat\u00a0", "the cat", "the cat\u00a0"},
 		{"use <think>x</think> tags", "Use <think>x</think> tags", "Use <think>x</think> tags"},
+		{"teh cat", "<text>\nthe cat\n</text>", "the cat"},
+		{"a <text> tag", "A <text> tag", "A <text> tag"},
 	}
 	for _, c := range cases {
 		if got := cleanAnswer(c.in, c.answer); got != c.want {
@@ -107,7 +129,7 @@ func TestLlamaCorrect(t *testing.T) {
 		if req.Temperature != 0 || req.Stream || req.MaxTokens <= 0 {
 			t.Errorf("unexpected request settings: %+v", req)
 		}
-		if len(req.Messages) != 2 || req.Messages[1].Content != "i saw cat\n" {
+		if last := req.Messages[len(req.Messages)-1]; last.Content != "<text>\ni saw cat\n\n</text>" {
 			t.Errorf("unexpected messages: %+v", req.Messages)
 		}
 		return http.StatusOK, map[string]any{

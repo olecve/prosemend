@@ -187,6 +187,11 @@ func cleanAnswer(input, answer string) string {
 		answer = thinkRE.ReplaceAllString(answer, "")
 	}
 	answer = strings.TrimSpace(answer)
+	// The prompt wraps the text in <text> tags; a model may copy them.
+	if !strings.Contains(input, "<text>") {
+		answer = strings.TrimPrefix(answer, "<text>")
+		answer = strings.TrimSpace(strings.TrimSuffix(answer, "</text>"))
+	}
 	in := strings.TrimSpace(input)
 	if len(answer) >= 2 && answer[0] == '"' && answer[len(answer)-1] == '"' &&
 		!(len(in) >= 2 && in[0] == '"' && in[len(in)-1] == '"') {
