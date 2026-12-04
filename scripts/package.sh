@@ -36,7 +36,7 @@ mkdir -p "$OUT" "$CACHE"
 LDFLAGS="-s -w -X main.version=$VERSION"
 PACKAGES=()
 
-# readme <dir> <llama.cpp version> <start command> <fake command> <unblock note>
+# readme <dir> <llama.cpp version> <start command> <fake command> <notes> <update command>
 readme() {
   cat > "$1/README.txt" <<TXT
 prosemend $VERSION
@@ -53,6 +53,10 @@ QUICK START
   No model yet? $4 fixes a few known typos, to test the setup.
 
 $5
+
+UPDATE
+  To update to the newest release, stop prosemend (q) and run $6.
+  Your models, style.md and prompt files stay.
 
 Full guide: README.md in this folder.
 TXT
@@ -104,7 +108,8 @@ SH
   describes under \"Hotkey\".
 
 macOS: these binaries are not signed. If macOS blocks them, run in this folder:
-    xattr -dr com.apple.quarantine ."
+    xattr -dr com.apple.quarantine ." "./update.sh in Terminal"
+  cp scripts/update.sh "$dir/update.sh"
   chmod +x "$dir"/*.sh "$dir/prosemend" "$dir/llamacpp/llama-server"
   PACKAGES+=("$dir")
 }
@@ -147,7 +152,8 @@ GPU
   If llama-server fails to start, update the GPU driver.
 
 Windows may warn that these files are not signed: choose \"More info\" and
-\"Run anyway\"."
+\"Run anyway\"." "update.bat (double-click it)"
+  cp scripts/update.ps1 scripts/update.bat "$dir/"
   unix2dos_file "$dir/README.txt"
   PACKAGES+=("$dir")
 }
