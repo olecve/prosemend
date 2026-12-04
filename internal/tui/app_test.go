@@ -891,3 +891,41 @@ func TestFullViewShowsAndScrollsALongRequest(t *testing.T) {
 		t.Errorf("esc did not go back:\n%s", screenText(m))
 	}
 }
+
+func TestPickerScrollsInAShortWindow(t *testing.T) {
+	f := fileBackend(t)
+	for i := range 30 {
+		if err := os.WriteFile(filepath.Join(f.ModelsDir(), fmt.Sprintf("model-%02d.gguf", i)), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := newDownloadModel(f, func(context.Context, string, string, func(int64, int64)) (string, error) { return "", nil })
+	m.width, m.height = 100, 20
+	m.rescan("")
+	check := func(name string) {
+		t.Helper()
+		lines := strings.Split(screenText(m), "\n")
+		if len(lines) > m.height {
+			t.Errorf("%s: %d lines in a %d-line window:\n%s", name, len(lines), m.height, screenText(m))
+		}
+		s := screenText(m)
+		if !strings.Contains(s, "▸") || !strings.Contains(lines[len(lines)-1], "quit") {
+			t.Errorf("%s: the selection or the key bar is off screen:\n%s", name, s)
+		}
+	}
+	check("top")
+	if s := screenText(m); !strings.Contains(s, "↓") || !strings.Contains(s, "more") {
+		t.Errorf("no sign of the rows below:\n%s", s)
+	}
+	for range 20 {
+		m = send(m, key("down"))
+	}
+	check("middle")
+	if s := screenText(m); !strings.Contains(s, "↑") {
+		t.Errorf("no sign of the rows above:\n%s", s)
+	}
+	for range 40 {
+		m = send(m, key("down"))
+	}
+	check("bottom")
+}

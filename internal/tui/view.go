@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,8 +38,9 @@ func (m model) header() string {
 
 func (m model) pickerView() string {
 	w := m.width
-	var b []string
-	b = append(b, m.header(), "", boldStyle.Render("Choose an engine"), "")
+	head := []string{m.header(), "", boldStyle.Render("Choose an engine"), ""}
+	var b []string // the list; the selected row is b[cursorLine]
+	cursorLine := 0
 	for i, it := range m.items {
 		if it.cat != nil && (i == 0 || m.items[i-1].cat == nil) {
 			b = append(b, "", dimStyle.Render("  Download"))
@@ -71,12 +73,16 @@ func (m model) pickerView() string {
 		if i == m.cursor {
 			line = cursorStyle.Render("▸ ") + boldStyle.Render(label) + extra
 		}
+		if i == m.cursor {
+			cursorLine = len(b)
+		}
 		b = append(b, cut(line, w))
 		if i == m.cursor && it.cat != nil && it.cat.Page != "" {
 			b = append(b, cut(dimStyle.Render("    about it: ")+addrStyle.Render(it.cat.Page), w))
 		}
 	}
-	b = append(b, "")
+	list := b
+	b = []string{""} // the footer, below the list
 	if len(m.opt.Backend.Models()) == 0 {
 		hint := "No models yet. Download one above, or put a .gguf file in " + m.opt.Backend.ModelsDir() + " and press r."
 		if m.opt.Download == nil {
@@ -118,7 +124,30 @@ func (m model) pickerView() string {
 	default:
 		b = append(b, "", keyBar(w, "enter", m.enterLabel(), "↑↓", "move", "r", "rescan", "q", "quit"))
 	}
-	return strings.Join(b, "\n")
+	if m.height > 0 {
+		list = scrollList(list, cursorLine, m.height-len(head)-len(b))
+	}
+	return strings.Join(append(append(head, list...), b...), "\n")
+}
+
+// scrollList shows the part of a list that fits in rows lines, with the
+// line at cursor (and the one after it, its details) in view. The first and
+// last lines say how many lines are above and below. With room for all of
+// it, the list is unchanged.
+func scrollList(list []string, cursor, rows int) []string {
+	rows = max(rows, 5) // too little room: the footer scrolls out instead
+	if len(list) <= rows {
+		return list
+	}
+	start := min(max(cursor-rows/2, 0), len(list)-rows)
+	shown := slices.Clone(list[start : start+rows])
+	if start > 0 {
+		shown[0] = dimStyle.Render(fmt.Sprintf("  ↑ %d more", start+1))
+	}
+	if below := len(list) - start - rows; below > 0 {
+		shown[rows-1] = dimStyle.Render(fmt.Sprintf("  ↓ %d more", below+1))
+	}
+	return shown
 }
 
 // enterLabel says what Enter does on the selected picker row.
