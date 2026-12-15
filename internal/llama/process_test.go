@@ -195,6 +195,14 @@ func TestFind(t *testing.T) {
 	}
 }
 
+func TestBesideProgramFindsTheRepositoryBuildFromDist(t *testing.T) {
+	repo := t.TempDir()
+	want := filepath.Join(repo, "third_party", "llama.cpp", "build", "bin", binaryName())
+	if got := besideProgram(filepath.Join(repo, "dist")); !slices.Contains(got, want) {
+		t.Errorf("besideProgram = %q, want %q in it", got, want)
+	}
+}
+
 func TestTail(t *testing.T) {
 	var tl tail
 	fmt.Fprint(&tl, "one\ntw")

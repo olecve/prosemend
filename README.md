@@ -49,8 +49,8 @@ This clones llama.cpp into `third_party/` and builds `llama-server` with Metal, 
 Use `LLAMACPP_REF=<tag or commit> make llamacpp-macos` to pin a version.
 
 prosemend looks for `llama-server` in this order: `-llama-server <path>`, `third_party/llama.cpp/build/bin/`,
-`llamacpp/` next to the `prosemend` binary (the release zip), next to the binary, then `PATH` (so
-`brew install llama.cpp` also works).
+`llamacpp/` next to the `prosemend` binary (the release zip), next to the binary, `third_party/` one folder above the
+binary (for `dist/prosemend` started inside `dist/`), then `PATH` (so `brew install llama.cpp` also works).
 
 ### 2. Run and get a model
 

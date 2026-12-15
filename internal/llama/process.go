@@ -23,7 +23,8 @@ import (
 // Find returns the llama-server binary to use: explicit if set, else the
 // first that exists of the local build (third_party/, from
 // scripts/build-llamacpp-macos.sh), the release package's llamacpp/ folder
-// next to this program, a file next to this program, and PATH.
+// next to this program, a file next to this program, the local build seen
+// from dist/, and PATH.
 func Find(explicit string) (string, error) {
 	if explicit != "" {
 		if _, err := os.Stat(explicit); err != nil {
@@ -31,15 +32,11 @@ func Find(explicit string) (string, error) {
 		}
 		return explicit, nil
 	}
-	name := binaryName()
 	var candidates []string
-	candidates = append(candidates, filepath.Join("third_party", "llama.cpp", "build", "bin", name))
 	if exe, err := os.Executable(); err == nil {
-		dir := filepath.Dir(exe)
-		candidates = append(candidates,
-			filepath.Join(dir, "llamacpp", name),
-			filepath.Join(dir, name))
+		candidates = besideProgram(filepath.Dir(exe))
 	}
+	candidates = append([]string{localBuild(".")}, candidates...)
 	for _, c := range candidates {
 		if st, err := os.Stat(c); err == nil && !st.IsDir() {
 			return c, nil
@@ -49,6 +46,22 @@ func Find(explicit string) (string, error) {
 		return p, nil
 	}
 	return "", errors.New("llama-server not found: run make llamacpp-macos, or pass -llama-server, or put it on PATH")
+}
+
+// localBuild is where scripts/build-llamacpp-macos.sh puts llama-server in
+// the repository at root.
+func localBuild(root string) string {
+	return filepath.Join(root, "third_party", "llama.cpp", "build", "bin", binaryName())
+}
+
+// besideProgram lists where llama-server can be, for a prosemend in dir. The
+// last one is for dist/prosemend started from inside dist/.
+func besideProgram(dir string) []string {
+	return []string{
+		filepath.Join(dir, "llamacpp", binaryName()),
+		filepath.Join(dir, binaryName()),
+		localBuild(filepath.Dir(dir)),
+	}
 }
 
 // binaryName is llama-server's file name on this OS.
