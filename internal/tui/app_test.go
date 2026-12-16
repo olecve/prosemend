@@ -859,7 +859,7 @@ func TestFullViewShowsAndScrollsALongRequest(t *testing.T) {
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Start: time.Now(), Duration: time.Second,
 		Input: strings.Join(in, "\n"), Output: strings.Join(out, "\n"), Reasoning: "the last thought"})
 	m = send(m, tickMsg(time.Now()))
-	if s := screenText(m); !strings.Contains(s, "enter shows all") || !strings.Contains(s, "enter  full view") {
+	if s := screenText(m); !strings.Contains(s, "enter shows all") || !strings.Contains(s, "enter  open") {
 		t.Fatalf("the dashboard does not point at the full view:\n%s", s)
 	}
 

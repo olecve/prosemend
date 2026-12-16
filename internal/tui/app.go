@@ -98,6 +98,9 @@ type model struct {
 	inputModes []engine.Mode // what tab goes through in the box
 	input      textarea.Model
 	shiftEnter bool   // the terminal tells shift+enter from enter
+	draft      string // the text of a box closed with esc, for the next one
+	inputStart string // the text the box opened with
+	help       bool   // the help screen is open
 	clipNote   string // the last copy or paste result, until the next key
 
 	// full view of one request, open while detailID is set
@@ -255,7 +258,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyboardEnhancementsMsg:
 		m.shiftEnter = msg.SupportsKeyDisambiguation()
 	case copiedMsg:
-		m.clipNote = okStyle.Render("copied")
+		m.clipNote = okStyle.Render(msg.note)
 		if msg.err != nil {
 			m.clipNote = errStyle.Render("cannot copy: " + msg.err.Error())
 		}
@@ -275,6 +278,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.screen == screenPicker {
 			return m.pickerKey(msg)
+		}
+		if m.help {
+			if msg.String() == "q" {
+				return m, tea.Quit
+			}
+			m.help = false
+			return m, nil
 		}
 		if m.promptMode != "" {
 			return m.promptKey(msg)
@@ -374,16 +384,28 @@ func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "m":
 		m.rescan("")
 		m.screen = screenPicker
+		// On the running or failed model, so that enter restarts it.
+		for i, it := range m.items {
+			if it.isChoice(m.opt.State.Status().Choice) {
+				m.cursor = i
+			}
+		}
+	case "?":
+		m.help = true
 	case "enter":
 		if sel >= 0 {
 			m.detailID, m.detailScroll = events[sel].ID, 0
 		}
 	case "c":
 		return m.copyResult(m.selectedID)
+	case "a":
+		return m.copyAnswer(m.selectedID)
+	case "e":
+		m.reuse(m.selectedID)
 	case "f":
-		m.openInput(engine.ModeFix)
+		m.openInput(engine.ModeFix, m.draft)
 	case "p":
-		m.openInput(engine.ModePolish)
+		m.openInput(engine.ModePolish, m.draft)
 	case "v":
 		if m.opt.Prompts != nil {
 			m.promptMode, m.promptScroll, m.promptNote = engine.ModeFix, 0, ""
@@ -412,6 +434,11 @@ func (m model) detailKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case "c":
 		return m.copyResult(m.detailID)
+	case "a":
+		return m.copyAnswer(m.detailID)
+	case "e":
+		m.reuse(m.detailID)
+		return m, nil
 	case "esc", "enter":
 		m.detailID = ""
 	case "up", "k":
@@ -491,6 +518,11 @@ func (m model) startDownload(rawURL, fileName, name string) (tea.Model, tea.Cmd)
 		events <- dlDoneMsg{path, err, canceled}
 	}()
 	return m, waitDownload(events)
+}
+
+// isChoice reports whether the row starts c.
+func (it item) isChoice(c Choice) bool {
+	return it.cat == nil && !it.link && it.choice == c
 }
 
 func (it item) label() string {

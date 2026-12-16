@@ -43,6 +43,9 @@ type Backend interface {
 // Status is the engine's state, for the dashboard header.
 type Status struct {
 	Engine string
+	// Choice is what runs or failed, so the picker can mark it. Empty when
+	// nothing was started.
+	Choice Choice
 	Ready  bool
 	// Err is why the engine cannot serve, or "" while it is ready or
 	// starting.
@@ -107,9 +110,9 @@ func (s *State) AddEvent(e server.Event) {
 	case e.Rejected:
 		s.Logf("%s %s: the answer %s, kept the original", e.ID, e.Mode, e.RejectReason)
 	case e.Warning != "":
-		s.Logf("%s %s: %d ms, check the result: %s", e.ID, e.Mode, e.Duration.Milliseconds(), e.Warning)
+		s.Logf("%s %s: %s, check the result: %s", e.ID, e.Mode, seconds(e.Duration), e.Warning)
 	default:
-		s.Logf("%s %s: %d ms", e.ID, e.Mode, e.Duration.Milliseconds())
+		s.Logf("%s %s: %s", e.ID, e.Mode, seconds(e.Duration))
 	}
 }
 

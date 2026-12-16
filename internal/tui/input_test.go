@@ -137,7 +137,7 @@ func TestLongInputScrollsAndIsKept(t *testing.T) {
 		if len(lines) != size.Height {
 			t.Errorf("%dx%d: view has %d lines", size.Width, size.Height, len(lines))
 		}
-		if s := strings.Join(lines, "\n"); !strings.Contains(s, " END") || !strings.Contains(lines[len(lines)-1], "cancel") {
+		if s := strings.Join(lines, "\n"); !strings.Contains(s, " END") || !strings.Contains(lines[len(lines)-1], "close") {
 			t.Errorf("%dx%d: the cursor or the keys are not in view:\n%s", size.Width, size.Height, s)
 		}
 	}
@@ -154,7 +154,7 @@ func TestTabSwitchesTheMode(t *testing.T) {
 	}
 	m, f := openBox(t, "hi")
 	m.opt.Prompts = &engine.PromptFiles{Fix: filepath.Join(dir, "prompt-fix.md"), Polish: filepath.Join(dir, "prompt-polish.md")}
-	m = send(m, key("esc"), key("p"), tea.PasteMsg{Content: "hi"}, key("tab"))
+	m = send(m, key("esc"), key("p"), key("tab"))
 	if s := screenText(m); !strings.Contains(s, "fix  polish  [shorten]  simplify  formal  email") {
 		t.Errorf("modes not shown:\n%s", s)
 	}

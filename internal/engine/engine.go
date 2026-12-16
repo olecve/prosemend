@@ -130,7 +130,7 @@ func (s *Switch) Name() string {
 func (s *Switch) Health(ctx context.Context) error {
 	e := s.Get()
 	if e == nil {
-		return NotReady("no engine started")
+		return NotReady("no engine is running")
 	}
 	return e.Health(ctx)
 }
@@ -138,7 +138,7 @@ func (s *Switch) Health(ctx context.Context) error {
 func (s *Switch) Correct(ctx context.Context, req Request) (Answer, error) {
 	e := s.Get()
 	if e == nil {
-		return Answer{}, NotReady("no engine started")
+		return Answer{}, NotReady("no engine is running")
 	}
 	return e.Correct(ctx, req)
 }

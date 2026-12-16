@@ -1,0 +1,108 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/olecve/prosemend/internal/engine"
+	"github.com/olecve/prosemend/internal/server"
+)
+
+func TestEscKeepsTheDraft(t *testing.T) {
+	m, f := openBox(t, "a long draft")
+	m = send(m, key("esc"), key("p"))
+	if got := m.input.Value(); got != "a long draft" {
+		t.Fatalf("reopened box has %q", got)
+	}
+	m = send(m, key("enter"), key("f"))
+	if got := m.input.Value(); len(f.tries) != 1 || f.tries[0] != "polish:a long draft" || got != "" {
+		t.Errorf("tries = %q, box after sending = %q", f.tries, got)
+	}
+	// A draft that the user emptied is gone.
+	m = send(m, tea.PasteMsg{Content: "x"}, key("esc"), key("f"), key("backspace"), key("esc"), key("f"))
+	if got := m.input.Value(); got != "" {
+		t.Errorf("emptied draft came back: %q", got)
+	}
+}
+
+func TestReuseOpensTheOriginalText(t *testing.T) {
+	m, f := openBox(t, "my draft")
+	m = send(m, key("esc"))
+	f.state.AddEvent(server.Event{ID: "r7", Mode: engine.ModePolish, Input: "teh\tcat\n\nsat", Output: "The cat sat."})
+	m = send(m, tickMsg(time.Now()), key("enter"), key("e"))
+	if m.detailID != "" || m.inputMode != engine.ModePolish || m.input.Value() != "teh    cat\n\nsat" {
+		t.Fatalf("mode %q, box %q", m.inputMode, m.input.Value())
+	}
+	// Opened and closed without a change: the draft is still there.
+	m = send(m, key("esc"), key("f"))
+	if got := m.input.Value(); got != "my draft" {
+		t.Errorf("draft = %q", got)
+	}
+}
+
+func TestCopyRefusedAnswer(t *testing.T) {
+	clip := fakeClipboard(t, "")
+	f := &fakeBackend{}
+	m := newTestModel(f, &Choice{Fake: true})
+	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Input: "teh", Output: "teh", Rejected: true, RejectedAnswer: "the answer"})
+	m = send(m, tickMsg(time.Now()))
+	if s := screenText(m); !strings.Contains(s, "a  copy answer") {
+		t.Errorf("no key shown:\n%s", s)
+	}
+	for _, where := range []string{"dashboard", "full view"} {
+		m = press(t, m, "a")
+		if *clip != "the answer" || !strings.Contains(screenText(m), "copied the answer") {
+			t.Errorf("%s: clipboard = %q\n%s", where, *clip, screenText(m))
+		}
+		m = press(t, m, "c")
+		if *clip != "teh" || !strings.Contains(screenText(m), "copied the original") {
+			t.Errorf("%s: clipboard = %q\n%s", where, *clip, screenText(m))
+		}
+		m = send(m, key("enter"))
+	}
+}
+
+func TestPickerMarksTheRunningModel(t *testing.T) {
+	f := &fakeBackend{models: []ModelFile{{Path: "models/a.gguf"}, {Path: "models/b.gguf"}}}
+	m := newTestModel(f, &Choice{Fake: true})
+	f.state.SetStatus(Status{Engine: "b", Choice: Choice{Model: "models/b.gguf"}, Err: "exited"})
+	if s := screenText(m); !strings.Contains(s, "Press m, then enter to start it again") {
+		t.Errorf("no way out shown:\n%s", s)
+	}
+	m = send(m, key("m"))
+	s := screenText(m)
+	if !strings.Contains(s, "▸ b.gguf  0 KB  ● failed") || strings.Count(s, "●") != 1 || !strings.Contains(s, "enter  restart") {
+		t.Errorf("picker:\n%s", s)
+	}
+	send(m, key("enter"))
+	if last := f.started[len(f.started)-1]; last.Model != "models/b.gguf" {
+		t.Errorf("enter started %+v", last)
+	}
+}
+
+func TestHelp(t *testing.T) {
+	m := newTestModel(&fakeBackend{}, &Choice{Fake: true})
+	for _, size := range []tea.WindowSizeMsg{{Width: 100, Height: 30}, {Width: 45, Height: 12}} {
+		m = send(m, size)
+		if s := screenText(m); !strings.Contains(s, "?  help") || !strings.Contains(s, "q  quit") {
+			t.Errorf("no help or quit key at %d columns:\n%s", size.Width, s)
+		}
+		m = send(m, key("?"))
+		s := screenText(m)
+		if !strings.Contains(s, "select a request") || !strings.Contains(s, "esc  back") || strings.Count(s, "\n") != size.Height-1 {
+			t.Errorf("help:\n%s", s)
+		}
+		m = send(m, key("esc"))
+	}
+}
+
+func TestSeconds(t *testing.T) {
+	for d, want := range map[time.Duration]string{562 * time.Millisecond: "562 ms", 14834 * time.Millisecond: "14.8 s"} {
+		if got := seconds(d); got != want {
+			t.Errorf("seconds(%v) = %q, want %q", d, got, want)
+		}
+	}
+}

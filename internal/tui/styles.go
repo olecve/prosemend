@@ -3,7 +3,9 @@ package tui
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -34,7 +36,8 @@ var (
 
 // keyBar renders "key label" pairs on one line. When they do not fit in
 // width, it leaves out whole pairs from the end, but keeps the last one
-// (quit or back), so no pair is cut in half and the way out stays visible.
+// (quit or back) and the "?" help, so no pair is cut in half and the way out
+// stays visible.
 func keyBar(width int, pairs ...string) string {
 	var parts []string
 	for i := 0; i+1 < len(pairs); i += 2 {
@@ -42,7 +45,12 @@ func keyBar(width int, pairs ...string) string {
 	}
 	line := strings.Join(parts, "  ")
 	for width > 0 && len(parts) > 1 && ansi.StringWidth(line) > width {
-		parts = append(parts[:len(parts)-2], parts[len(parts)-1])
+		drop := len(parts) - 2
+		if pairs[2*drop] == "?" && drop > 0 {
+			drop--
+		}
+		parts = slices.Delete(parts, drop, drop+1)
+		pairs = slices.Delete(pairs, 2*drop, 2*drop+2)
 		line = strings.Join(parts, "  ")
 	}
 	return cut(line, width)
@@ -103,6 +111,14 @@ func bar(done, total int64, width int) string {
 	}
 	filled := int(min(int64(width)*done/total, int64(width)))
 	return strings.Repeat("█", filled) + strings.Repeat("░", width-filled)
+}
+
+// seconds shows how long something took: "562 ms" or "14.8 s".
+func seconds(d time.Duration) string {
+	if d < time.Second {
+		return fmt.Sprintf("%d ms", d.Milliseconds())
+	}
+	return fmt.Sprintf("%.1f s", d.Seconds())
 }
 
 // humanSize shows two decimals for GB, so download progress past 1 GB

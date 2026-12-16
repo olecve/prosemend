@@ -23,14 +23,17 @@ var (
 )
 
 // copiedMsg is the result of copying text to the clipboard.
-type copiedMsg struct{ err error }
+type copiedMsg struct {
+	note string // what to say when it worked
+	err  error
+}
 
 // pasteFailedMsg says that the clipboard could not be read. A paste that
 // works arrives as a tea.PasteMsg, like a paste from the terminal.
 type pasteFailedMsg struct{ err error }
 
-func copyText(s string) tea.Cmd {
-	return func() tea.Msg { return copiedMsg{writeClipboard(s)} }
+func copyText(s, note string) tea.Cmd {
+	return func() tea.Msg { return copiedMsg{note, writeClipboard(s)} }
 }
 
 // copyResult copies the result of the request with id as the model wrote it,
@@ -41,11 +44,34 @@ func (m model) copyResult(id string) (tea.Model, tea.Cmd) {
 	if i < 0 {
 		return m, nil
 	}
-	if e := events[i]; e.Output != "" {
-		return m, copyText(e.Output)
+	switch e := events[i]; {
+	case e.Output == "":
+		m.clipNote = warnStyle.Render("no result to copy")
+		return m, nil
+	case e.Rejected:
+		return m, copyText(e.Output, "copied the original")
+	default:
+		return m, copyText(e.Output, "copied")
 	}
-	m.clipNote = warnStyle.Render("no result to copy")
+}
+
+// copyAnswer copies the answer that fix did not use.
+func (m model) copyAnswer(id string) (tea.Model, tea.Cmd) {
+	events := m.opt.State.Events()
+	if i := selectedIndex(events, id); i >= 0 && events[i].Rejected {
+		return m, copyText(events[i].RejectedAnswer, "copied the answer")
+	}
 	return m, nil
+}
+
+// reuse opens the box with the original text of the request with id, to send
+// it again in another mode or with changes.
+func (m *model) reuse(id string) {
+	events := m.opt.State.Events()
+	if i := selectedIndex(events, id); i >= 0 {
+		m.detailID = ""
+		m.openInput(events[i].Mode, events[i].Input)
+	}
 }
 
 func pasteText() tea.Msg {
@@ -92,10 +118,15 @@ func newInput() textarea.Model {
 	return t
 }
 
-func (m *model) openInput(mode engine.Mode) {
+// openInput opens the box with text in it and the cursor at its end.
+func (m *model) openInput(mode engine.Mode, text string) {
 	m.inputMode, m.input, m.clipNote = mode, newInput(), ""
 	m.inputModes = m.modes() // once: it reads the prompts' folder
 	m.sizeInput()
+	if text != "" {
+		m.pasteInput(text)
+	}
+	m.inputStart = m.input.Value() // tabs have become spaces
 }
 
 func (m *model) closeInput() {
@@ -170,18 +201,26 @@ func (m model) inputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.inputMode = nextMode(m.inputModes, m.inputMode, -1)
 		return m, nil
 	case "esc":
+		// Keep what was typed. A text that was only opened and closed is not
+		// a draft, and must not replace one.
+		if text := m.input.Value(); text != m.inputStart {
+			m.draft = text
+		}
 		m.closeInput()
 		return m, nil
 	case "enter", "ctrl+enter", "super+enter":
 		if text := m.input.Value(); text != "" {
 			m.opt.Backend.Try(m.inputMode, text)
 			m.follow = true
+			if m.inputStart == m.draft {
+				m.draft = ""
+			}
 		}
 		m.closeInput()
 		return m, nil
 	case "ctrl+c", "ctrl+shift+c", "super+c": // ctrl+c without a selection quits, in Update
 		if m.input.HasSelection() {
-			return m, copyText(m.input.SelectedText())
+			return m, copyText(m.input.SelectedText(), "copied")
 		}
 		return m, nil
 	case "ctrl+x", "super+x":
@@ -191,7 +230,7 @@ func (m model) inputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		text := m.input.SelectedText()
 		m.input.DeleteSelection()
 		m.input, _ = m.input.Update(nil)
-		return m, copyText(text)
+		return m, copyText(text, "cut")
 	case "ctrl+v", "super+v":
 		return m, pasteText
 	}
@@ -223,5 +262,5 @@ func (m model) inputView() []string {
 	}
 	out := []string{cut(title, m.width)}
 	out = append(out, strings.Split(m.input.View(), "\n")...)
-	return append(out, keyBar(m.width, append(keys, "esc", "cancel")...))
+	return append(out, keyBar(m.width, append(keys, "esc", "close")...))
 }

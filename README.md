@@ -135,7 +135,8 @@ when you delete the file.
 
 - **Header:** the second line starts with where the model runs and the RAM `llama-server` uses, like
   `GPU 35/35 layers  RAM 2.61 GB`, from the line `llama-server` prints while loading. `CPU only` (in yellow, also in the log) means it found no usable GPU and
-  is slow; on Windows, update the GPU driver.
+  is slow; on Windows, update the GPU driver. Some `llama-server` builds do not print that line; then only the RAM shows.
+  When `llama-server` stops by itself, the header says so: `m`, then `enter`, starts it again.
 - **Recent requests:** each request shows as `running…` from the moment it arrives (from `f`/`p` or the Quick
   Action), with its time counting up, then the result, the time and the generation speed in tokens per second, as
   `llama-server` reports it.
@@ -150,14 +151,16 @@ when you delete the file.
   works everywhere. The arrows, `home`/`end` and `pgup`/`pgdn` move the
   cursor, and `alt` or `ctrl` with `←→` jumps by word. `shift` with the arrows selects and `ctrl+a` selects all. `ctrl+c`
   copies the selection, `ctrl+x` cuts it and `ctrl+v` pastes; your terminal's own paste key works too. With nothing
-  selected, `ctrl+c` quits prosemend. The box grows up to a third of the window, then scrolls. Tabs become 4 spaces.
+  selected, `ctrl+c` quits prosemend. `esc` closes the box and keeps the text for the next time you open it, until you
+  quit. The box grows up to a third of the window, then scrolls. Tabs become 4 spaces.
 - **Copying the result:** `c` on the dashboard or in the full view copies the selected request's result with its own
-  line breaks. Selecting it with the mouse would also copy the line breaks and spaces that the window adds. When the
-  original was kept, `c` copies the original.
+  line breaks. Selecting it with the mouse would also copy the line breaks and spaces that the window adds. When `fix`
+  kept the original, `c` copies the original and `a` copies the answer it did not use.
+- **Using a text again:** `e` puts the selected request's original text back in the box, to try another mode or change it.
 - **Switching models:** the running model stops before the new one loads, as both may not fit in memory. If the new
   one fails to load, the log says why and prosemend goes back to the model that worked.
-- **Keys:** `m` opens the model picker, and `esc` there comes back. When the window is narrow, the key bar leaves
-  out keys from the end but always shows `quit` or `back`.
+- **Keys:** `?` lists all keys. `m` opens the model picker on the running model, and `esc` there comes back. When the
+  window is narrow, the key bar leaves out keys from the end but always shows `help` and `quit`, or `back`.
 
 ## Prompts
 

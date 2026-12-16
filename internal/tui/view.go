@@ -20,6 +20,8 @@ func (m model) View() tea.View {
 	switch {
 	case m.screen == screenPicker:
 		content = m.pickerView()
+	case m.help:
+		content = m.helpView()
 	case m.promptMode != "":
 		content = m.promptView()
 	case m.detailID != "":
@@ -41,6 +43,7 @@ func (m model) pickerView() string {
 	head := []string{m.header(), "", boldStyle.Render("Choose an engine"), ""}
 	var b []string // the list; the selected row is b[cursorLine]
 	cursorLine := 0
+	st := m.opt.State.Status()
 	for i, it := range m.items {
 		if it.cat != nil && (i == 0 || m.items[i-1].cat == nil) {
 			b = append(b, "", dimStyle.Render("  Download"))
@@ -64,6 +67,9 @@ func (m model) pickerView() string {
 			if m.llamaErr != "" {
 				extra += warnStyle.Render("  needs llama-server")
 			}
+		}
+		if it.isChoice(st.Choice) {
+			extra += "  " + statusBadge(st)
 		}
 		label := it.label()
 		if it.cat != nil || it.link {
@@ -162,6 +168,8 @@ func (m model) enterLabel() string {
 		return "resume download"
 	case it.cat != nil:
 		return "download"
+	case it.isChoice(m.opt.State.Status().Choice):
+		return "restart"
 	}
 	return "start"
 }
@@ -193,18 +201,11 @@ func (m model) dashboardView() string {
 	events := m.opt.State.Events()
 
 	var top []string
-	status := warnStyle.Render("● starting")
-	switch {
-	case st.Err != "":
-		status = errStyle.Render("● failed")
-	case st.Ready:
-		status = okStyle.Render("● ready")
-	}
 	// The hardware goes first on the second line, so a long model name
 	// cannot push it off the screen.
 	top = append(top,
-		cut(m.header()+"  "+status+"  "+st.Engine, w),
-		cut(hardware(st)+dimStyle.Render("API ")+addrStyle.Render(m.opt.Backend.Addr())+dimStyle.Render("  (POST /fix, /polish …)"), w),
+		cut(m.header()+"  "+statusBadge(st)+"  "+st.Engine, w),
+		cut(hardware(st)+dimStyle.Render("API ")+addrStyle.Render(m.opt.Backend.Addr()), w),
 	)
 	if m.dl != nil {
 		// A download started in the picker keeps running here.
@@ -215,7 +216,8 @@ func (m model) dashboardView() string {
 		top = append(top, cut(warnStyle.Render("Downloading "+m.dl.name+pct)+dimStyle.Render("  (x stops it)"), w))
 	}
 	if st.Err != "" {
-		top = append(top, cut(errStyle.Render(st.Err), w))
+		top = append(top, cut(errStyle.Render(st.Err), w),
+			cut("Press "+boldStyle.Render("m")+", then "+boldStyle.Render("enter")+" to start it again, or choose another model.", w))
 		for _, l := range st.Detail {
 			top = append(top, cut(dimStyle.Render("  "+l), w))
 		}
@@ -226,14 +228,16 @@ func (m model) dashboardView() string {
 	if m.inputMode != "" {
 		bottom = m.inputView()
 	} else {
-		keys := []string{"f", "fix", "p", "polish", "↑↓", "select"}
-		if len(events) > 0 {
-			keys = append(keys, "c", "copy", "enter", "full view")
+		keys := []string{"f", "fix", "p", "polish"}
+		if i := selectedIndex(events, m.selectedID); i >= 0 {
+			keys = append(keys, "enter", "open")
+			keys = append(append(keys, copyKeys(events[i])...), "e", "reuse")
 		}
+		keys = append(keys, "m", "models")
 		if m.opt.Prompts != nil {
 			keys = append(keys, "v", "prompts")
 		}
-		bottom = append(bottom, keyBar(w, append(keys, "m", "models", "q", "quit")...))
+		bottom = append(bottom, keyBar(w, append(keys, "?", "help", "q", "quit")...))
 	}
 
 	// Split the rest between the request list, the diff and the log.
@@ -258,6 +262,24 @@ func (m model) dashboardView() string {
 		all = all[:max(min(len(all), m.height-len(bottom)), 0)]
 	}
 	return strings.Join(append(all, bottom...), "\n")
+}
+
+func statusBadge(st Status) string {
+	switch {
+	case st.Err != "":
+		return errStyle.Render("● failed")
+	case st.Ready:
+		return okStyle.Render("● ready")
+	}
+	return warnStyle.Render("● starting")
+}
+
+// copyKeys are the key bar's pairs for copying what request e gave.
+func copyKeys(e server.Event) []string {
+	if e.Rejected {
+		return []string{"a", "copy answer", "c", "original"}
+	}
+	return []string{"c", "copy"}
 }
 
 // linkLine shows the paste-a-link box on one line, with the end of a long
@@ -289,7 +311,7 @@ func (m model) eventList(events []server.Event, rows int) []string {
 		if e.Running {
 			d = time.Since(e.Start) // counts up with the ticks
 		}
-		line := fmt.Sprintf("%s  %-4s %-8s %5d ms %s  %s", e.Start.Format("15:04:05"), e.ID, e.Mode, d.Milliseconds(), speed, eventSummary(e))
+		line := fmt.Sprintf("%s  %-4s %-8s %7s %s  %s", e.Start.Format("15:04:05"), e.ID, e.Mode, seconds(d), speed, eventSummary(e))
 		if i == sel {
 			out = append(out, cut(cursorStyle.Render("▸ ")+line, m.width))
 		} else {
@@ -403,15 +425,12 @@ func (m model) logView(rows int) []string {
 	return out
 }
 
-// hardware sums up where the model runs and the RAM llama-server uses:
-// "  GPU 35/35 layers  RAM 2.61 GB". CPU-only is a warning: it is slow.
 // hardware shows where llama-server runs the model and its memory, followed
-// by two spaces, or "" for an engine without llama-server.
+// by two spaces, or "" for an engine without llama-server. CPU-only is a
+// warning: it is slow. Some llama-server builds do not say where it runs.
 func hardware(st Status) string {
 	var out string
 	switch {
-	case st.TotalLayers == 0 && st.Ready && st.Memory > 0:
-		out += dimStyle.Render("GPU use not reported") + "  "
 	case st.TotalLayers == 0:
 	case st.GPULayers == 0:
 		out += warnStyle.Render("CPU only") + "  "
@@ -446,7 +465,7 @@ func (m model) detailLines() (top string, lines []string, rows int) {
 	if m.clipNote != "" {
 		summary = m.clipNote
 	}
-	top = cut(m.header()+"  "+boldStyle.Render("Request "+e.ID)+dimStyle.Render(fmt.Sprintf("  %s  %s  %d ms  ", e.Mode, e.Start.Format("15:04:05"), d.Milliseconds()))+summary, m.width)
+	top = cut(m.header()+"  "+boldStyle.Render("Request "+e.ID)+dimStyle.Render(fmt.Sprintf("  %s  %s  %s  ", e.Mode, e.Start.Format("15:04:05"), seconds(d)))+summary, m.width)
 	lines = m.eventDiff(e, unlimited)[1:] // the heading is in top
 	var wrapped []string
 	for _, l := range lines {
@@ -476,5 +495,9 @@ func (m model) detailView() string {
 			out = append(out, "")
 		}
 	}
-	return strings.Join(append(out, keyBar(m.width, "↑↓", "scroll", "pgup pgdn", "page", "c", "copy result", "esc", "back")), "\n")
+	keys := []string{"↑↓", "scroll", "pgup pgdn", "page"}
+	if events := m.opt.State.Events(); selectedIndex(events, m.detailID) >= 0 {
+		keys = append(keys, copyKeys(events[selectedIndex(events, m.detailID)])...)
+	}
+	return strings.Join(append(out, keyBar(m.width, append(keys, "e", "reuse", "esc", "back")...)), "\n")
 }

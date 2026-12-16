@@ -98,7 +98,7 @@ func (b *bridge) start(c tui.Choice) error {
 	if c.Fake {
 		b.Stop()
 		b.sw.Set(engine.Fake{Delay: 150 * time.Millisecond})
-		b.state.SetStatus(tui.Status{Engine: "fake", Ready: true})
+		b.state.SetStatus(tui.Status{Engine: "fake", Choice: c, Ready: true})
 		b.state.Logf("started the fake engine")
 		b.mu.Lock()
 		b.working = &c
@@ -130,7 +130,7 @@ func (b *bridge) start(c tui.Choice) error {
 	}
 	eng := &engine.Llama{BaseURL: proc.URL(), Model: filepath.Base(c.Model), APIKey: key, Think: b.think}
 	b.sw.Set(eng)
-	b.state.SetStatus(tui.Status{Engine: eng.Name()})
+	b.state.SetStatus(tui.Status{Engine: eng.Name(), Choice: c})
 	b.state.Logf("started llama-server on port %d with %s", port, filepath.Base(c.Model))
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -194,7 +194,11 @@ func (b *bridge) watch(ctx context.Context, proc *llama.Process, eng *engine.Lla
 			if b.sw.Get() == engine.Engine(eng) {
 				b.sw.Set(nil)
 			}
-			b.state.SetStatus(tui.Status{Engine: eng.Name(), Err: err.Error(), Detail: lastLines(proc.Tail(), 8)})
+			detail := 8 // why the model did not load
+			if ready {
+				detail = 3 // mostly timings of the last request
+			}
+			b.state.SetStatus(tui.Status{Engine: eng.Name(), Choice: c, Err: err.Error(), Detail: lastLines(proc.Tail(), detail)})
 			if ready {
 				b.state.Errorf("%v", err)
 				return
@@ -212,7 +216,7 @@ func (b *bridge) watch(ctx context.Context, proc *llama.Process, eng *engine.Lla
 				mem = m
 			}
 		}
-		st := tui.Status{Engine: eng.Name(), Memory: mem}
+		st := tui.Status{Engine: eng.Name(), Choice: c, Memory: mem}
 		if gpu, total, ok := proc.Offload(); ok {
 			st.GPULayers, st.TotalLayers = gpu, total
 			if !offloadLogged {
