@@ -133,6 +133,8 @@ func TestMeaningChange(t *testing.T) {
 		{"i dont know", "I don't know.", ""},
 		{"we cant go", "We can't go.", ""},
 		{"Call me at 5 pm", "Call me at 5 p.m.", ""},
+		{"Keep the door locked", "Keep the door unlocked", "turns a word into its opposite"},
+		{"I go to the shop", "I go into the shop", ""},
 	}
 	for _, c := range cases {
 		if got := MeaningChange(c.a, c.b); got != c.want {
@@ -149,5 +151,44 @@ func TestOppositeIsNotATypo(t *testing.T) {
 	}
 	if r := ChangeRatio("Keep the door locked", "Keep the door unlocked"); r < 0.25 {
 		t.Errorf("locked to unlocked scores %.2f", r)
+	}
+}
+
+// Answers from real models to short texts. The server keeps the original
+// when the ratio is over 0.3.
+func TestChangeRatioOfShortGrammarFixes(t *testing.T) {
+	for _, c := range [][2]string{
+		{"this are test number 4, its go well", "This is test number 4, it's going well."},
+		{"she dont has time today", "She doesn't have time today."},
+		{"i buyed new phone", "I bought a new phone."},
+		{"we can to meet at monday", "We can meet on Monday."},
+	} {
+		if r := ChangeRatio(c[0], c[1]); r > 0.3 {
+			t.Errorf("fix %q to %q: ratio %.2f, want at most 0.3", c[0], c[1], r)
+		}
+	}
+	for _, c := range [][2]string{
+		{"fly from Rome to Oslo", "fly to Rome from Oslo"},
+		{"i think is better wait", "Waiting would be a wiser choice."},
+		{"please check it and say me", "Kindly review and let us know."},
+	} {
+		if r := ChangeRatio(c[0], c[1]); r <= 0.3 {
+			t.Errorf("rewrite %q to %q: ratio %.2f, want over 0.3", c[0], c[1], r)
+		}
+	}
+}
+
+func TestSameWordForm(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"is", "are", true}, {"go", "going", true}, {"make", "making", true}, {"Its", "it's", true},
+		{"tests", "test", true}, {"dont", "doesn't", true},
+		{"is", "was", false}, {"from", "to", false}, {"a", "as", false}, {"be", "bed", false}, {"can", "will", false},
+	} {
+		if got := sameWordForm(c.a, c.b); got != c.want {
+			t.Errorf("sameWordForm(%q, %q) = %v", c.a, c.b, got)
+		}
 	}
 }

@@ -8,8 +8,9 @@ import (
 
 // MeaningChange reports how b changes the meaning of a in a way that a few
 // changed words can hide from ChangeRatio, or "" when it does not: a changed
-// number ("1000" to "9000"), or an added or removed negation ("can" to
-// "can't"). A fix must not make either.
+// number ("1000" to "9000"), an added or removed negation ("can" to
+// "can't"), or a word turned into its opposite ("locked" to "unlocked"). A
+// fix must not make any of them.
 func MeaningChange(a, b string) string {
 	if !slices.Equal(numbers(a), numbers(b)) {
 		return "changes a number"
@@ -17,7 +18,28 @@ func MeaningChange(a, b string) string {
 	if negations(a) != negations(b) {
 		return "adds or removes a negation"
 	}
+	if hasOpposite(a, b) {
+		return "turns a word into its opposite"
+	}
 	return ""
+}
+
+// hasOpposite reports whether a word of a is replaced by its opposite in b.
+func hasOpposite(a, b string) bool {
+	chunks := Words(a, b)
+	for i := 0; i+1 < len(chunks); i++ {
+		if chunks[i].Op != Delete || chunks[i+1].Op != Insert {
+			continue
+		}
+		dw, iw := wordRE.FindAllString(chunks[i].Text, -1), wordRE.FindAllString(chunks[i+1].Text, -1)
+		for j := range min(len(dw), len(iw)) {
+			// Short words are not opposites: "to" and "into".
+			if min(len(dw[j]), len(iw[j])) >= 4 && isOpposite(strings.ToLower(dw[j]), strings.ToLower(iw[j])) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 var numberRE = regexp.MustCompile(`\p{N}+`)

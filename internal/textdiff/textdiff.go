@@ -4,6 +4,7 @@ package textdiff
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -134,7 +135,9 @@ const minWords = 4
 // removed or replaced word counts as two, so an answer that drops half of
 // the text scores as high as one that rewrites half of it. A word replaced
 // by a similar spelling ("teh" to "the", "i" to "I") is a typo fix, not a
-// rewrite, and does not count.
+// rewrite, and does not count. Nor does an added article, which is what fix
+// mode is for. Another form of the same word ("go" to "going", "is" to
+// "are") counts as one: correct fixes of short texts are full of them.
 func ChangeRatio(a, b string) float64 {
 	chunks := Words(a, b)
 	changes := 0
@@ -147,21 +150,33 @@ func ChangeRatio(a, b string) float64 {
 		case c.Op == Delete:
 			changes += 2 * countWords(c.Text)
 		case c.Op == Insert:
-			changes += countWords(c.Text)
+			changes += pairChanges("", c.Text)
 		}
 	}
 	return float64(changes) / float64(2*max(countWords(a), minWords))
 }
 
 // pairChanges counts the changes of a deletion followed by an insertion,
-// matching words by position and not counting typo fixes. Words replaced
-// count two each, extra deleted words two, extra inserted words one.
+// matching words by position. Words replaced count two each, other forms of
+// the same word one, typo fixes none, extra deleted words two, extra inserted
+// words one, and extra inserted articles none.
 func pairChanges(del, ins string) int {
 	dw, iw := wordRE.FindAllString(del, -1), wordRE.FindAllString(ins, -1)
+	for i := 0; len(iw) > len(dw) && i < len(iw); {
+		if articles[strings.ToLower(iw[i])] {
+			iw = slices.Delete(iw, i, i+1)
+		} else {
+			i++
+		}
+	}
 	paired := min(len(dw), len(iw))
 	changes := 2*(len(dw)-paired) + (len(iw) - paired)
 	for i := range paired {
-		if !similar(dw[i], iw[i]) {
+		switch {
+		case similar(dw[i], iw[i]):
+		case sameWordForm(dw[i], iw[i]):
+			changes++
+		default:
 			changes += 2
 		}
 	}

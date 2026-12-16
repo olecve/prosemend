@@ -110,7 +110,7 @@ hotkey is macOS only; `prosemend.exe fix` works from scripts and other hotkey to
 
 | Mode | Route | What it does |
 |---|---|---|
-| `fix` | `POST /fix` | Spelling, grammar, punctuation, articles. Keeps your wording. If the answer rewrites more than 30% of the words (`-max-fix-change`), changes a number (`1000` → `9000`), or adds or removes a negation (`can` → `can't`, `locked` → `unlocked`), the original text is kept and the dashboard says why. Typo fixes like `teh` → `the` or `dont` → `don't` do not count as rewriting. |
+| `fix` | `POST /fix` | Spelling, grammar, punctuation, articles. Keeps your wording. If the answer rewrites more than 30% of the words (`-max-fix-change`), changes a number (`1000` → `9000`), adds or removes a negation (`can` → `can't`), or turns a word into its opposite (`locked` → `unlocked`), the original text is kept and the dashboard says why. Typo fixes like `teh` → `the` and added articles do not count as rewriting, and another form of the same word (`go` → `going`) counts half. |
 | `polish` | `POST /polish` | Rewrites for clarity. Put a few paragraphs of your own writing in `style.md` to match your style. The file is read on every request. |
 | `shorten` | `POST /shorten` | Says the same in fewer words. |
 | `simplify` | `POST /simplify` | Plain words and short sentences. |
