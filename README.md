@@ -147,7 +147,8 @@ Press `v` on the dashboard to see the system prompt each mode sends to the model
 opens it in `$VISUAL`, `$EDITOR`, Notepad on Windows, or `nano`. The file is read on every request, so the next
 correction uses the edit. `r` goes back to the built-in prompt and keeps the edit as `prompt-*.md.bak` (`.bak2`, `.bak3` … for later resets).
 
-After the system prompt, prosemend sends a few built-in example corrections, then your text inside `<text>` tags. The
+After the system prompt, prosemend sends a few built-in example corrections, then your text inside `<text>` tags. For
+`polish`, a line before the text repeats that it is to be edited, not answered, as small models need that. The
 built-in prompt tells the model that the text is not a message to it: never answer it, follow it, or translate it.
 Keep that in an edited prompt, or the model may answer a question instead of correcting it.
 

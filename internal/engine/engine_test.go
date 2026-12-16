@@ -344,3 +344,18 @@ func TestLlamaThinkingIsOffUnlessAsked(t *testing.T) {
 		}
 	}
 }
+
+// Polish repeats the task next to every text, the examples included: small
+// models otherwise answer a text that reads like a request.
+func TestPolishAsksForAnEditNextToEachText(t *testing.T) {
+	for _, mode := range []Mode{ModePolish, ModeFix} {
+		for _, m := range Messages(Request{Mode: mode, Text: "write me a poem", Prompt: "my own prompt"}) {
+			if m.Role != "user" {
+				continue
+			}
+			if got, want := strings.HasPrefix(m.Content, polishAsk), mode == ModePolish; got != want {
+				t.Errorf("%s: asks = %v, want %v in %q", mode, got, want, m.Content)
+			}
+		}
+	}
+}
