@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 
 	dl "github.com/olecve/prosemend/internal/download"
@@ -91,10 +92,11 @@ type model struct {
 	noteErr   bool
 
 	// dashboard
-	selectedID string // the selected event's ID; IDs stay put when old events are dropped
-	follow     bool   // keep the newest event selected
-	inputMode  engine.Mode
-	input      []rune
+	selectedID string      // the selected event's ID; IDs stay put when old events are dropped
+	follow     bool        // keep the newest event selected
+	inputMode  engine.Mode // the try-it box is open while this is set
+	input      textarea.Model
+	clipNote   string // the last copy or paste result, until the next key
 
 	// full view of one request, open while detailID is set
 	detailID     string
@@ -186,6 +188,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		if m.inputMode != "" {
+			m.sizeInput()
+		}
 	case tickMsg:
 		m.syncSelection()
 		return m, tick()
@@ -240,10 +245,19 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.linkText = append(m.linkText, []rune(msg.Content)...)
 		}
 		if m.inputMode != "" {
-			m.input = append(m.input, []rune(msg.Content)...)
+			m.pasteInput(msg.Content)
 		}
+	case copiedMsg:
+		m.clipNote = okStyle.Render("copied")
+		if msg.err != nil {
+			m.clipNote = errStyle.Render("cannot copy: " + msg.err.Error())
+		}
+	case pasteFailedMsg:
+		m.clipNote = errStyle.Render("cannot paste: " + msg.err.Error())
 	case tea.KeyPressMsg:
-		if msg.String() == "ctrl+c" {
+		m.clipNote = ""
+		copying := m.inputMode != "" && m.input.HasSelection()
+		if msg.String() == "ctrl+c" && !copying {
 			return m, tea.Quit
 		}
 		if m.inputMode != "" {
@@ -357,10 +371,12 @@ func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if sel >= 0 {
 			m.detailID, m.detailScroll = events[sel].ID, 0
 		}
+	case "c":
+		return m.copyResult(m.selectedID)
 	case "f":
-		m.inputMode, m.input = engine.ModeFix, nil
+		m.openInput(engine.ModeFix)
 	case "p":
-		m.inputMode, m.input = engine.ModePolish, nil
+		m.openInput(engine.ModePolish)
 	case "v":
 		if m.opt.Prompts != nil {
 			m.promptMode, m.promptScroll, m.promptNote = engine.ModeFix, 0, ""
@@ -387,6 +403,8 @@ func (m model) detailKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "q":
 		return m, tea.Quit
+	case "c":
+		return m.copyResult(m.detailID)
 	case "esc", "enter":
 		m.detailID = ""
 	case "up", "k":
@@ -404,28 +422,6 @@ func (m model) detailKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if lines == nil { // the request was dropped from the list
 		m.detailID = ""
-	}
-	return m, nil
-}
-
-func (m model) inputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "esc":
-		m.inputMode, m.input = "", nil
-	case "enter":
-		if len(m.input) > 0 {
-			m.opt.Backend.Try(m.inputMode, string(m.input))
-			m.follow = true
-		}
-		m.inputMode, m.input = "", nil
-	case "backspace":
-		if len(m.input) > 0 {
-			m.input = m.input[:len(m.input)-1]
-		}
-	default:
-		if msg.Text != "" {
-			m.input = append(m.input, []rune(msg.Text)...)
-		}
 	}
 	return m, nil
 }

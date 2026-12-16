@@ -38,8 +38,8 @@ make package   # dist/packages/*.zip: macOS (needs make llamacpp-macos) and Wind
 
 - **Windows:** keep it building (`make windows`, `GOOS=windows go vet ./...`). OS-specific code goes in
   `_windows.go` / `_other.go` files, as in `internal/llama/child_*.go`.
-- **Dependencies:** Bubble Tea v2, Lip Gloss v2 and `x/ansi` for the terminal UI only. Everything else uses the
-  standard library. All dependencies must be pure Go (`CGO_ENABLED=0`).
+- **Dependencies:** Bubble Tea v2, Bubbles v2 (the text area), Lip Gloss v2, `x/ansi` and `atotto/clipboard` for the
+  terminal UI only (ADR 0002, 0012). Everything else uses the standard library. All dependencies must be pure Go (`CGO_ENABLED=0`).
 - **Privacy:** listen on `127.0.0.1` only. Never log the texts people correct; only the TUI shows them, from memory.
   Requests that carry a text never follow redirects, each `llama-server` gets a fresh `--api-key` and an
   environment without `LLAMA_ARG_*` (log file, verbosity, slot saving), and errors from

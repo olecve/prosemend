@@ -224,12 +224,11 @@ func (m model) dashboardView() string {
 
 	var bottom []string
 	if m.inputMode != "" {
-		bottom = append(bottom, m.inputLine(),
-			keyBar(w, "enter", "send", "esc", "cancel"))
+		bottom = m.inputView()
 	} else {
-		keys := []string{"f", "try fix", "p", "try polish", "↑↓", "select"}
+		keys := []string{"f", "fix", "p", "polish", "↑↓", "select"}
 		if len(events) > 0 {
-			keys = append(keys, "enter", "full view")
+			keys = append(keys, "c", "copy", "enter", "full view")
 		}
 		if m.opt.Prompts != nil {
 			keys = append(keys, "v", "prompts")
@@ -266,17 +265,6 @@ func (m model) dashboardView() string {
 func (m model) linkLine() string {
 	prefix := boldStyle.Render("link> ")
 	text := string(m.linkText)
-	if avail := m.width - ansi.StringWidth(prefix) - 1; m.width > 0 && ansi.StringWidth(text) > avail {
-		text = ansi.TruncateLeft(text, ansi.StringWidth(text)-avail+1, "…")
-	}
-	return cut(prefix+text+cursorStyle.Render("█"), m.width)
-}
-
-// inputLine shows the try-it box on one line: line breaks as ⏎, and the
-// end of a long text, where the typing happens.
-func (m model) inputLine() string {
-	prefix := boldStyle.Render(string(m.inputMode) + "> ")
-	text := strings.NewReplacer("\r\n", "⏎", "\n", "⏎", "\r", "⏎").Replace(string(m.input))
 	if avail := m.width - ansi.StringWidth(prefix) - 1; m.width > 0 && ansi.StringWidth(text) > avail {
 		text = ansi.TruncateLeft(text, ansi.StringWidth(text)-avail+1, "…")
 	}
@@ -332,7 +320,11 @@ func (m model) diffView(events []server.Event, rows int) []string {
 	if sel < 0 {
 		return nil
 	}
-	return m.eventDiff(events[sel], rows)
+	out := m.eventDiff(events[sel], rows)
+	if m.clipNote != "" && m.inputMode == "" {
+		out[0] = cut(out[0]+"  "+m.clipNote, m.width)
+	}
+	return out
 }
 
 // eventDiff shows a request's texts in at most rows lines, or all of them
@@ -439,7 +431,11 @@ func (m model) detailLines() (top string, lines []string, rows int) {
 	if e.Running {
 		d = time.Since(e.Start)
 	}
-	top = cut(m.header()+"  "+boldStyle.Render("Request "+e.ID)+dimStyle.Render(fmt.Sprintf("  %s  %s  %d ms  ", e.Mode, e.Start.Format("15:04:05"), d.Milliseconds()))+eventSummary(e), m.width)
+	summary := eventSummary(e)
+	if m.clipNote != "" {
+		summary = m.clipNote
+	}
+	top = cut(m.header()+"  "+boldStyle.Render("Request "+e.ID)+dimStyle.Render(fmt.Sprintf("  %s  %s  %d ms  ", e.Mode, e.Start.Format("15:04:05"), d.Milliseconds()))+summary, m.width)
 	lines = m.eventDiff(e, unlimited)[1:] // the heading is in top
 	var wrapped []string
 	for _, l := range lines {
@@ -469,5 +465,5 @@ func (m model) detailView() string {
 			out = append(out, "")
 		}
 	}
-	return strings.Join(append(out, keyBar(m.width, "↑↓", "scroll", "pgup pgdn", "page", "esc", "back")), "\n")
+	return strings.Join(append(out, keyBar(m.width, "↑↓", "scroll", "pgup pgdn", "page", "c", "copy result", "esc", "back")), "\n")
 }

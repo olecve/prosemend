@@ -25,7 +25,7 @@ make build
 ./dist/prosemend -engine fake      # or ./dist/prosemend and pick "Fake engine"
 ```
 
-Press `f`, type `teh cat`, press `enter`. The dashboard shows the original with removed words in red and the fixed text with added words in green. From another terminal:
+Press `f`, type `teh cat`, press `ctrl+s`. The dashboard shows the original with removed words in red and the fixed text with added words in green. From another terminal:
 
 ```sh
 echo "i will recieve teh parcel" | ./dist/prosemend fix
@@ -127,6 +127,14 @@ hotkey is macOS only; `prosemend.exe fix` works from scripts and other hotkey to
   give none. Like the texts, the reasoning is only shown, never logged. A long text is cut to fit; `enter` opens
   the selected request in full, to scroll with `↑↓`, `pgup`/`pgdn` and `home`/`end`, and `esc` goes back.
 
+- **Text box:** `f` (fix) or `p` (polish) opens a box to type or paste a text. `enter` starts a new line and
+  `ctrl+s` sends the text (`ctrl+enter` too, in terminals that report it). The arrows, `home`/`end` and `pgup`/`pgdn` move the
+  cursor, and `alt` or `ctrl` with `←→` jumps by word. `shift` with the arrows selects and `ctrl+a` selects all. `ctrl+c`
+  copies the selection, `ctrl+x` cuts it and `ctrl+v` pastes; your terminal's own paste key works too. With nothing
+  selected, `ctrl+c` quits prosemend. The box grows up to a third of the window, then scrolls. Tabs become 4 spaces.
+- **Copying the result:** `c` on the dashboard or in the full view copies the selected request's result with its own
+  line breaks. Selecting it with the mouse would also copy the line breaks and spaces that the window adds. When the
+  original was kept, `c` copies the original.
 - **Switching models:** the running model stops before the new one loads, as both may not fit in memory. If the new
   one fails to load, the log says why and prosemend goes back to the model that worked.
 - **Keys:** `m` opens the model picker, and `esc` there comes back. When the window is narrow, the key bar leaves

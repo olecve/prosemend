@@ -88,6 +88,13 @@ func key(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyEnd}
 	case "pgdown":
 		return tea.KeyPressMsg{Code: tea.KeyPgDown}
+	case "left":
+		return tea.KeyPressMsg{Code: tea.KeyLeft}
+	case "shift+left":
+		return tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModShift}
+	}
+	if c, ok := strings.CutPrefix(s, "ctrl+"); ok {
+		return tea.KeyPressMsg{Code: rune(c[0]), Mod: tea.ModCtrl}
 	}
 	return tea.KeyPressMsg{Code: rune(s[0]), Text: s}
 }
@@ -163,10 +170,10 @@ func TestTryFixShowsDiff(t *testing.T) {
 		m = send(m, key(string(r)))
 	}
 	m = send(m, key("backspace"), key("t"))
-	if s := screenText(m); !strings.Contains(s, "fix> teh cat") {
+	if s := screenText(m); !strings.Contains(s, "┃ teh cat") {
 		t.Errorf("input line not shown:\n%s", s)
 	}
-	m = send(m, key("enter"), tickMsg(time.Now()))
+	m = send(m, key("ctrl+s"), tickMsg(time.Now()))
 	if len(f.tries) != 1 || f.tries[0] != "fix:teh cat" {
 		t.Fatalf("tries = %q", f.tries)
 	}
@@ -182,7 +189,7 @@ func TestPasteAndCancel(t *testing.T) {
 	f := &fakeBackend{}
 	m := newTestModel(f, &Choice{Fake: true})
 	m = send(m, key("p"), tea.PasteMsg{Content: "pasted text"})
-	if s := screenText(m); !strings.Contains(s, "polish> pasted text") {
+	if s := screenText(m); !strings.Contains(s, "┃ pasted text") {
 		t.Errorf("paste not shown:\n%s", s)
 	}
 	m = send(m, key("esc"))
@@ -288,24 +295,6 @@ func TestStartFailureKeepsPicker(t *testing.T) {
 	m = send(m, cmd())
 	if m.screen != screenPicker || m.starting || !strings.Contains(screenText(m), "model not found") {
 		t.Errorf("failed start: screen %v starting %v\n%s", m.screen, m.starting, screenText(m))
-	}
-}
-
-func TestMultilineInputStaysOnOneLine(t *testing.T) {
-	f := &fakeBackend{}
-	m := newTestModel(f, &Choice{Fake: true})
-	m = send(m, key("f"), tea.PasteMsg{Content: "one\ntwo\r\nthree\n" + strings.Repeat("x", 200) + "END"})
-	s := screenText(m)
-	lines := strings.Split(s, "\n")
-	if len(lines) != m.height {
-		t.Errorf("view has %d lines, want %d", len(lines), m.height)
-	}
-	input := lines[len(lines)-2]
-	if !strings.HasPrefix(input, "fix> …") || !strings.Contains(input, "xEND█") {
-		t.Errorf("input line does not show the end of the text: %q", input)
-	}
-	if strings.Contains(string(m.input), "⏎") {
-		t.Error("the shown ⏎ leaked into the text that is sent")
 	}
 }
 

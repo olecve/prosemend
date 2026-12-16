@@ -1,0 +1,134 @@
+package tui
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/olecve/prosemend/internal/engine"
+	"github.com/olecve/prosemend/internal/server"
+)
+
+// fakeClipboard replaces the system clipboard for one test.
+func fakeClipboard(t *testing.T, text string) *string {
+	t.Helper()
+	oldRead, oldWrite := readClipboard, writeClipboard
+	t.Cleanup(func() { readClipboard, writeClipboard = oldRead, oldWrite })
+	readClipboard = func() (string, error) { return text, nil }
+	writeClipboard = func(s string) error { text = s; return nil }
+	return &text
+}
+
+// press sends a key and then the result of its command.
+func press(t *testing.T, m model, k string) model {
+	t.Helper()
+	next, cmd := m.Update(key(k))
+	if cmd == nil {
+		t.Fatalf("%s did nothing", k)
+	}
+	msg := cmd()
+	if _, quit := msg.(tea.QuitMsg); quit {
+		t.Fatalf("%s quit", k)
+	}
+	return send(next.(model), msg)
+}
+
+func openBox(t *testing.T, text string) (model, *fakeBackend) {
+	t.Helper()
+	f := &fakeBackend{}
+	m := newTestModel(f, &Choice{Fake: true})
+	return send(m, key("f"), tea.PasteMsg{Content: text}), f
+}
+
+func TestInputArrowsMoveTheCursor(t *testing.T) {
+	m, f := openBox(t, "one\ntwo")
+	m = send(m, key("left"), key("X"), key("up"), key("Y"), key("enter"), key("ctrl+s"))
+	if want := "fix:oneY\n\ntwXo"; len(f.tries) != 1 || f.tries[0] != want {
+		t.Errorf("tries = %q, want %q", f.tries, want)
+	}
+}
+
+func TestInputCopyCutPaste(t *testing.T) {
+	clip := fakeClipboard(t, "")
+	m, f := openBox(t, "teh cät")
+	m = send(m, key("shift+left"), key("shift+left"), key("shift+left"))
+	m = press(t, m, "ctrl+c")
+	if *clip != "cät" || !strings.Contains(screenText(m), "copied") {
+		t.Errorf("clipboard = %q\n%s", *clip, screenText(m))
+	}
+	m = send(m, key("ctrl+a"))
+	m = press(t, m, "ctrl+x")
+	if *clip != "teh cät" || m.input.Value() != "" {
+		t.Errorf("after cut: clipboard = %q, box = %q", *clip, m.input.Value())
+	}
+	*clip = "a\r\nb"
+	m = press(t, m, "ctrl+v")
+	send(m, key("ctrl+s"))
+	if len(f.tries) != 1 || f.tries[0] != "fix:a\nb" {
+		t.Errorf("tries = %q", f.tries)
+	}
+}
+
+// The copied result has the model's line breaks, not the window's.
+func TestCopyResultKeepsLineBreaks(t *testing.T) {
+	clip := fakeClipboard(t, "")
+	f := &fakeBackend{}
+	m := newTestModel(f, &Choice{Fake: true})
+	want := strings.Repeat("the long paragraph ", 20) + "\n\nsecond paragraph"
+	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Input: "teh", Output: want})
+	m = send(m, tea.WindowSizeMsg{Width: 50, Height: 30}, tickMsg(time.Now()))
+	m = press(t, m, "c")
+	if *clip != want || !strings.Contains(screenText(m), "copied") {
+		t.Errorf("dashboard: clipboard = %q\n%s", *clip, screenText(m))
+	}
+	*clip = ""
+	m = send(m, tea.WindowSizeMsg{Width: 80, Height: 30}, key("enter"))
+	m = press(t, m, "c")
+	if *clip != want || !strings.Contains(screenText(m), "copied") {
+		t.Errorf("full view: clipboard = %q\n%s", *clip, screenText(m))
+	}
+}
+
+func TestInputShowsClipboardErrors(t *testing.T) {
+	fakeClipboard(t, "")
+	readClipboard = func() (string, error) { return "", errors.New("no clipboard") }
+	m, _ := openBox(t, "x")
+	m = press(t, m, "ctrl+v")
+	if s := screenText(m); !strings.Contains(s, "cannot paste: no clipboard") {
+		t.Errorf("no error shown:\n%s", s)
+	}
+}
+
+func TestCtrlCWithoutSelectionQuits(t *testing.T) {
+	m, _ := openBox(t, "x")
+	_, cmd := m.Update(key("ctrl+c"))
+	if cmd == nil {
+		t.Fatal("ctrl+c did nothing")
+	}
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Error("ctrl+c did not quit")
+	}
+}
+
+// A text longer than the box is kept whole, and the screen keeps its height.
+func TestLongInputScrollsAndIsKept(t *testing.T) {
+	text := strings.TrimSuffix(strings.Repeat("a line\n", 300), "\n") + strings.Repeat(" word", 200) + " END"
+	m, f := openBox(t, text)
+	for _, size := range []tea.WindowSizeMsg{{Width: 100, Height: 30}, {Width: 40, Height: 12}, {Width: 120, Height: 50}} {
+		m = send(m, size)
+		lines := strings.Split(screenText(m), "\n")
+		if len(lines) != size.Height {
+			t.Errorf("%dx%d: view has %d lines", size.Width, size.Height, len(lines))
+		}
+		if s := strings.Join(lines, "\n"); !strings.Contains(s, " END") || !strings.Contains(lines[len(lines)-1], "cancel") {
+			t.Errorf("%dx%d: the cursor or the keys are not in view:\n%s", size.Width, size.Height, s)
+		}
+	}
+	send(m, key("ctrl+s"))
+	if len(f.tries) != 1 || f.tries[0] != "fix:"+text {
+		t.Error("the sent text is not the pasted text")
+	}
+}

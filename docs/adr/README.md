@@ -15,3 +15,4 @@ Format: [MADR 4.0](https://adr.github.io/madr/). Copy [template.md](template.md)
 | [0009](0009-editable-prompts-in-files.md) | Editable Prompts in Files | Accepted | 2026-12-04 |
 | [0010](0010-self-update-scripts-in-release-packages.md) | Self-Update Scripts in Release Packages | Accepted | 2026-12-04 |
 | [0011](0011-reject-number-and-negation-changes-in-fix-mode.md) | Reject Number and Negation Changes in Fix Mode | Accepted | 2026-12-04 |
+| [0012](0012-use-the-bubbles-text-area-for-the-try-it-box.md) | Use the Bubbles Text Area for the Try-It Box | Accepted | 2026-12-16 |
