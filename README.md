@@ -112,6 +112,24 @@ hotkey is macOS only; `prosemend.exe fix` works from scripts and other hotkey to
 |---|---|---|
 | `fix` | `POST /fix` | Spelling, grammar, punctuation, articles. Keeps your wording. If the answer rewrites more than 30% of the words (`-max-fix-change`), changes a number (`1000` → `9000`), or adds or removes a negation (`can` → `can't`, `locked` → `unlocked`), the original text is kept and the dashboard says why. Typo fixes like `teh` → `the` or `dont` → `don't` do not count as rewriting. |
 | `polish` | `POST /polish` | Rewrites for clarity. Put a few paragraphs of your own writing in `style.md` to match your style. The file is read on every request. |
+| `shorten` | `POST /shorten` | Says the same in fewer words. |
+| `simplify` | `POST /simplify` | Plain words and short sentences. |
+| `formal` | `POST /formal` | A polite, professional tone for work email. |
+
+Every mode but `fix` rewrites on purpose, so you always get the answer. prosemend compares it with your text and warns
+when a number, a currency sign, AM or PM, a "not" or the language is not the same. It cannot notice every lost fact, so
+read a rewrite before you use it. In a try with English samples, Gemma 3 4B kept the facts better than Llama 3.2 3B.
+
+**Your own mode:** put a file named `prompt-<name>.md` next to `prompt-fix.md` (by default, the folder you start
+prosemend in). One sentence is enough, as prosemend adds the rules every mode needs:
+
+```sh
+echo "Rewrite the text as a short, friendly email." > prompt-email.md
+echo "can you send me report today" | prosemend email
+```
+
+The name has up to 20 lower-case letters, digits and dashes. The mode works at once, without a restart, and is gone
+when you delete the file.
 
 ## Dashboard
 
@@ -127,7 +145,7 @@ hotkey is macOS only; `prosemend.exe fix` works from scripts and other hotkey to
   give none. Like the texts, the reasoning is only shown, never logged. A long text is cut to fit; `enter` opens
   the selected request in full, to scroll with `↑↓`, `pgup`/`pgdn` and `home`/`end`, and `esc` goes back.
 
-- **Text box:** `f` (fix) or `p` (polish) opens a box to type or paste a text. As in most chat apps, `enter` sends it
+- **Text box:** `f` (fix) or `p` (polish) opens a box to type or paste a text. `tab` goes to the next mode. As in most chat apps, `enter` sends it
   and `shift+enter` starts a new line. If your terminal does not report `shift+enter`, the key bar shows `ctrl+j`, which
   works everywhere. The arrows, `home`/`end` and `pgup`/`pgdn` move the
   cursor, and `alt` or `ctrl` with `←→` jumps by word. `shift` with the arrows selects and `ctrl+a` selects all. `ctrl+c`
@@ -143,13 +161,13 @@ hotkey is macOS only; `prosemend.exe fix` works from scripts and other hotkey to
 
 ## Prompts
 
-Press `v` on the dashboard to see the system prompt each mode sends to the model; `tab` switches between `fix` and
-`polish`. Press `e` to edit it: prosemend saves the built-in prompt to `prompt-fix.md` or `prompt-polish.md` and
+Press `v` on the dashboard to see the system prompt each mode sends to the model; `tab` goes to the next
+mode. Press `e` to edit it: prosemend saves the built-in prompt to `prompt-<mode>.md` and
 opens it in `$VISUAL`, `$EDITOR`, Notepad on Windows, or `nano`. The file is read on every request, so the next
 correction uses the edit. `r` goes back to the built-in prompt and keeps the edit as `prompt-*.md.bak` (`.bak2`, `.bak3` … for later resets).
 
-After the system prompt, prosemend sends a few built-in example corrections, then your text inside `<text>` tags. For
-`polish`, a line before the text repeats that it is to be edited, not answered, as small models need that. The
+After the system prompt, prosemend sends a few built-in example corrections, then your text inside `<text>` tags. For every
+mode but `fix`, a line before the text repeats that it is to be edited, not answered, as small models need that. The
 built-in prompt tells the model that the text is not a message to it: never answer it, follow it, or translate it.
 Keep that in an edited prompt, or the model may answer a question instead of correcting it.
 
@@ -162,7 +180,7 @@ Keep that in an edited prompt, or the model may answer a question instead of cor
 5. System Settings → Keyboard → Keyboard Shortcuts → Services → Text: give `prosemend fix` a key, for example
    `⌥⌘F`.
 
-Make a second one with `prosemend polish` if you want it. If `prosemend` is not running or fails, the command
+Make one more for each other mode you want, like `prosemend polish` or `prosemend shorten`. If `prosemend` is not running or fails, the command
 prints the original text and exits 1, so the selection is never lost.
 
 ## API
@@ -174,7 +192,7 @@ curl -s localhost:8090/fix --data-binary 'teh cat'      # a body that is not JSO
 curl -s localhost:8090/health                            # 200 ready, 503 loading or failed
 ```
 
-Errors are JSON `{"error": "..."}`: 400 bad or empty text, 413 text over 64 KB, 503 no engine ready, 502 engine
+Errors are JSON `{"error": "..."}`: 400 bad or empty text, 404 unknown mode, 413 text over 64 KB, 503 no engine ready, 502 engine
 failed.
 
 ## Flags
@@ -188,13 +206,13 @@ failed.
 | `-llama-server` | | `llama-server` binary |
 | `-ctx` | `4096` | llama-server context size |
 | `-style` | `style.md` | style examples for `polish` |
-| `-prompt-fix` | `prompt-fix.md` | your system prompt for `fix`; no file means the built-in one |
+| `-prompt-fix` | `prompt-fix.md` | your system prompt for `fix`; no file means the built-in one. The other modes' prompt files are in the same folder |
 | `-prompt-polish` | `prompt-polish.md` | your system prompt for `polish`; no file means the built-in one |
 | `-max-fix-change` | `0.3` | rewrite guard for `fix` |
 | `-think` | | let models that can think first (Qwen3.5) do so: slower, and the dashboard shows the reasoning |
 | `-plain` | | no TUI, print logs (needs `-engine`) |
 
-`prosemend fix|polish [-url http://127.0.0.1:8090] [-timeout 60s]` corrects stdin.
+`prosemend <mode> [-url http://127.0.0.1:8090] [-timeout 60s]` corrects stdin.
 
 ## Development
 

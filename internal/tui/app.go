@@ -92,9 +92,10 @@ type model struct {
 	noteErr   bool
 
 	// dashboard
-	selectedID string      // the selected event's ID; IDs stay put when old events are dropped
-	follow     bool        // keep the newest event selected
-	inputMode  engine.Mode // the try-it box is open while this is set
+	selectedID string        // the selected event's ID; IDs stay put when old events are dropped
+	follow     bool          // keep the newest event selected
+	inputMode  engine.Mode   // the try-it box is open while this is set
+	inputModes []engine.Mode // what tab goes through in the box
 	input      textarea.Model
 	shiftEnter bool   // the terminal tells shift+enter from enter
 	clipNote   string // the last copy or paste result, until the next key
@@ -237,6 +238,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case custom:
 			m.promptNote = okStyle.Render("saved; the next request uses it")
 			m.opt.State.Logf("%s prompt saved; the next request uses it", msg.mode)
+		case !msg.mode.Builtin():
+			m.promptMode = engine.ModeFix
+			m.promptNote = warnStyle.Render("the file is empty, so there is no " + string(msg.mode) + " mode")
 		default:
 			m.promptNote = warnStyle.Render("the file is empty; the built-in prompt applies")
 			m.opt.State.Logf("%s prompt file is empty; the built-in prompt applies", msg.mode)

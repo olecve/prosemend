@@ -24,12 +24,12 @@ make package   # dist/packages/*.zip: macOS (needs make llamacpp-macos) and Wind
 | Path | What |
 |---|---|
 | `cmd/prosemend` | Flags, `fix`/`polish` client commands, `-plain` mode; `bridge` owns the `engine.Switch` and the llama-server process and implements `tui.Backend` |
-| `internal/server` | The HTTP API: `/fix`, `/polish`, `/health`, the fix rewrite guard, `Event`s for the TUI |
+| `internal/server` | The HTTP API: `/<mode>` (`/fix`, `/polish` …), `/health`, the fix rewrite guard, the warnings about rewrites, `Event`s for the TUI |
 | `internal/client` | Calls a running server |
-| `internal/engine` | `Engine` interface, `Fake`, `Llama` (llama-server's `/v1/chat/completions`), `Switch`, prompts and examples (`prompt.go`), `PromptFiles` (edited prompts) |
+| `internal/engine` | `Engine` interface, `Fake`, `Llama` (llama-server's `/v1/chat/completions`), `Switch`, prompts and examples (`prompt.go`), `PromptFiles` (edited prompts and the user's own modes, ADR 0013) |
 | `internal/download` | Model downloads, ported from `dreambridge`: resume via `.part` files, retries, stall timeout, `HF_TOKEN` |
 | `internal/llama` | Finds, starts and stops `llama-server`; keeps its output tail |
-| `internal/textdiff` | Word diff and `ChangeRatio` (typo fixes do not count as rewrites) |
+| `internal/textdiff` | Word diff, `ChangeRatio` (typo fixes do not count as rewrites), `MeaningChange` (guards `fix`) and `Warnings` (the other modes) |
 | `.github/workflows/` | `ci.yml` (tests on Linux/Windows, binary artifacts), `release.yml` (Windows zips on a `v*` tag; pin `LLAMACPP_RELEASE`). No macOS runners (long queues): `make test` locally before pushing |
 | `scripts/` | `build-llamacpp-macos.sh` (static Metal build of `llama-server`), `package.sh` (macOS arm64 and Windows x64/arm64 zips), `update.sh`/`update.ps1`/`update.bat` (self-update scripts shipped in the zips; `update_test.go` runs them against a fake GitHub, ADR 0010) |
 | `internal/tui` | Bubble Tea UI: model picker (download catalog in `catalog.go`) and dashboard; `State` collects events, logs and status |

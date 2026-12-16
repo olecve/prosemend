@@ -1,5 +1,5 @@
-// Package client calls a running prosemend server. The CLI's fix and
-// polish commands and the TUI's try-it box use it.
+// Package client calls a running prosemend server. The CLI's mode
+// commands and the TUI's try-it box use it.
 package client
 
 import (
@@ -25,7 +25,7 @@ var noRedirects = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-// Correct sends text to baseURL's /fix or /polish route.
+// Correct sends text to baseURL's route for mode.
 func Correct(ctx context.Context, baseURL string, mode engine.Mode, text string) (server.Response, error) {
 	body, err := json.Marshal(server.Request{Text: text})
 	if err != nil {

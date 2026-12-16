@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"sync"
 )
 
@@ -17,15 +19,32 @@ const (
 	ModeFix Mode = "fix"
 	// ModePolish may also rewrite for style.
 	ModePolish Mode = "polish"
+	// ModeShorten says the same in fewer words.
+	ModeShorten Mode = "shorten"
+	// ModeSimplify uses plain words and short sentences.
+	ModeSimplify Mode = "simplify"
+	// ModeFormal uses a polite, professional tone.
+	ModeFormal Mode = "formal"
 )
 
-// ParseMode returns the Mode named s.
+// BuiltinModes are the modes with a built-in prompt. Users add their own
+// with prompt files (PromptFiles.Modes).
+var BuiltinModes = []Mode{ModeFix, ModePolish, ModeShorten, ModeSimplify, ModeFormal}
+
+// Builtin reports whether m has a built-in prompt.
+func (m Mode) Builtin() bool { return slices.Contains(BuiltinModes, m) }
+
+// modeName keeps a mode safe as a part of a file name and of a URL.
+var modeName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,19}$`)
+
+// ParseMode returns the Mode named s: a built-in one, or a name that a
+// user's own mode can have. Whether that mode exists is for the server to
+// say.
 func ParseMode(s string) (Mode, error) {
-	switch Mode(s) {
-	case ModeFix, ModePolish:
-		return Mode(s), nil
+	if !modeName.MatchString(s) {
+		return "", fmt.Errorf("bad mode name %q (want up to 20 lower-case letters, digits and dashes)", s)
 	}
-	return "", fmt.Errorf("unknown mode %q (want fix or polish)", s)
+	return Mode(s), nil
 }
 
 // Request is one correction request.

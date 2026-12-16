@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/olecve/prosemend/internal/engine"
 )
@@ -43,8 +44,12 @@ func (m model) promptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case "esc", "v":
 		m.promptMode, m.promptNote = "", ""
-	case "tab", "left", "right", "h", "l":
-		m.promptMode = otherMode(m.promptMode)
+	case "tab", "right", "l", "shift+tab", "left", "h":
+		step := 1
+		if s := msg.String(); s == "shift+tab" || s == "left" || s == "h" {
+			step = -1
+		}
+		m.promptMode = nextMode(p.Modes(), m.promptMode, step)
 		m.promptScroll, m.promptNote = 0, ""
 	case "up", "k":
 		m.promptScroll = max(m.promptScroll-1, 0)
@@ -64,7 +69,7 @@ func (m model) promptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.ExecProcess(m.editCmd(path), func(err error) tea.Msg { return editedMsg{mode, err} })
 	case "r":
-		if _, custom := p.Active(m.promptMode); custom {
+		if _, custom := p.Active(m.promptMode); custom && m.promptMode.Builtin() {
 			backup, err := p.Reset(m.promptMode)
 			if err != nil {
 				m.promptNote = errStyle.Render("cannot reset: " + err.Error())
@@ -79,13 +84,6 @@ func (m model) promptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func otherMode(mode engine.Mode) engine.Mode {
-	if mode == engine.ModePolish {
-		return engine.ModeFix
-	}
-	return engine.ModePolish
-}
-
 // promptLayout is the prompt screen's top lines, the prompt's wrapped lines
 // and how many of them fit.
 func (m model) promptLayout() (top, lines []string, rows int) {
@@ -93,20 +91,21 @@ func (m model) promptLayout() (top, lines []string, rows int) {
 	p := *m.opt.Prompts
 	text, custom := p.Active(m.promptMode)
 
-	tabs := ""
-	for _, mode := range []engine.Mode{engine.ModeFix, engine.ModePolish} {
-		if mode == m.promptMode {
-			tabs += cursorStyle.Render("["+string(mode)+"]") + " "
-		} else {
-			tabs += dimStyle.Render(" "+string(mode)+" ") + " "
-		}
+	title := m.header() + "  " + boldStyle.Render("Prompt") + "  "
+	tabsWidth := 0
+	if w > 0 {
+		tabsWidth = max(w-ansi.StringWidth(title), 10)
 	}
 	source := dimStyle.Render("built-in; e saves it to ") + addrStyle.Render(p.Path(m.promptMode)) + dimStyle.Render(" and edits it")
 	if custom {
-		source = okStyle.Render("edited: ") + addrStyle.Render(p.Path(m.promptMode))
+		label := "edited: "
+		if !m.promptMode.Builtin() {
+			label = "your own mode, and the rules every mode needs: "
+		}
+		source = okStyle.Render(label) + addrStyle.Render(p.Path(m.promptMode))
 	}
 	top = []string{
-		cut(m.header()+"  "+boldStyle.Render("Prompt")+"  "+tabs, w),
+		cut(title+modeTabs(p.Modes(), m.promptMode, tabsWidth), w),
 		cut(source, w),
 		cut(dimStyle.Render("Sent as the system prompt, then built-in examples, then your text in <text> tags. Edits apply to the next request."), w),
 		"",
@@ -129,8 +128,8 @@ func (m model) promptView() string {
 	w := m.width
 	_, custom := m.opt.Prompts.Active(m.promptMode)
 	top, lines, rows := m.promptLayout()
-	keys := []string{"tab", "fix/polish", "↑↓", "scroll", "e", "edit"}
-	if custom {
+	keys := []string{"tab", "mode", "↑↓", "scroll", "e", "edit"}
+	if custom && m.promptMode.Builtin() {
 		keys = append(keys, "r", "reset to built-in")
 	}
 	bottom := keyBar(w, append(keys, "esc", "back")...)

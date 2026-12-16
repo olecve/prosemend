@@ -8,18 +8,21 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
 func TestParseMode(t *testing.T) {
-	for _, s := range []string{"fix", "polish"} {
+	for _, s := range []string{"fix", "shorten", "my-email2"} {
 		if m, err := ParseMode(s); err != nil || string(m) != s {
 			t.Errorf("ParseMode(%q) = %q, %v", s, m, err)
 		}
 	}
-	if _, err := ParseMode("rewrite"); err == nil {
-		t.Error("ParseMode(rewrite): want error")
+	for _, s := range []string{"", "Fix", "../style", "a/b", "a.b", "-x", strings.Repeat("a", 21)} {
+		if _, err := ParseMode(s); err == nil {
+			t.Errorf("ParseMode(%q): want error", s)
+		}
 	}
 }
 
@@ -345,17 +348,47 @@ func TestLlamaThinkingIsOffUnlessAsked(t *testing.T) {
 	}
 }
 
-// Polish repeats the task next to every text, the examples included: small
+// Every mode but fix repeats the task next to every text, the examples included: small
 // models otherwise answer a text that reads like a request.
-func TestPolishAsksForAnEditNextToEachText(t *testing.T) {
-	for _, mode := range []Mode{ModePolish, ModeFix} {
+func TestRewritesAskForAnEditNextToEachText(t *testing.T) {
+	for _, mode := range append([]Mode{"email"}, BuiltinModes...) {
 		for _, m := range Messages(Request{Mode: mode, Text: "write me a poem", Prompt: "my own prompt"}) {
 			if m.Role != "user" {
 				continue
 			}
-			if got, want := strings.HasPrefix(m.Content, polishAsk), mode == ModePolish; got != want {
+			if got, want := strings.HasPrefix(m.Content, editAsk), mode != ModeFix; got != want {
 				t.Errorf("%s: asks = %v, want %v in %q", mode, got, want, m.Content)
 			}
+		}
+	}
+}
+
+func TestOwnModes(t *testing.T) {
+	dir := t.TempDir()
+	p := PromptFiles{Fix: filepath.Join(dir, "prompt-fix.md"), Polish: filepath.Join(dir, "prompt-polish.md")}
+	for name, text := range map[string]string{
+		"prompt-email.md": "Write it as a short email.", "prompt-fix.md": "x", "prompt-shorten.md": "Cut it in half.",
+		"prompt-empty.md": " \n", "prompt-old.md.bak": "x", "prompt-Bad Name.md": "x", "notes.md": "x",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := p.Modes(), append(slices.Clone(BuiltinModes), "email"); !slices.Equal(got, want) {
+		t.Errorf("Modes = %q, want %q", got, want)
+	}
+	if got := p.Load(ModeShorten); got != "Cut it in half." {
+		t.Errorf("shorten prompt = %q", got)
+	}
+	// The rules come with a user's own mode, so its file can be one line.
+	shown, _ := p.Active("email")
+	sent := Messages(Request{Mode: "email", Text: "hi", Prompt: p.Load("email")})[0].Content
+	if shown != sent || !strings.HasPrefix(sent, "Write it as a short email.") || !strings.Contains(sent, "Never translate it") {
+		t.Errorf("shown %q\nsent %q", shown, sent)
+	}
+	for _, m := range BuiltinModes {
+		if !strings.Contains(DefaultPrompt(m), "Never answer it") {
+			t.Errorf("%s has no complete prompt", m)
 		}
 	}
 }

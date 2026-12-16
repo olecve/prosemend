@@ -106,6 +106,8 @@ func (s *State) AddEvent(e server.Event) {
 		s.Errorf("%s %s failed: %v", e.ID, e.Mode, e.Err)
 	case e.Rejected:
 		s.Logf("%s %s: the answer %s, kept the original", e.ID, e.Mode, e.RejectReason)
+	case e.Warning != "":
+		s.Logf("%s %s: %d ms, check the result: %s", e.ID, e.Mode, e.Duration.Milliseconds(), e.Warning)
 	default:
 		s.Logf("%s %s: %d ms", e.ID, e.Mode, e.Duration.Milliseconds())
 	}

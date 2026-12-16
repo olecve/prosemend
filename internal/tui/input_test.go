@@ -2,6 +2,8 @@ package tui
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -142,5 +144,50 @@ func TestLongInputScrollsAndIsKept(t *testing.T) {
 	send(m, key("enter"))
 	if len(f.tries) != 1 || f.tries[0] != "fix:"+text {
 		t.Error("the sent text is not the pasted text")
+	}
+}
+
+func TestTabSwitchesTheMode(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "prompt-email.md"), []byte("Write an email."), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, f := openBox(t, "hi")
+	m.opt.Prompts = &engine.PromptFiles{Fix: filepath.Join(dir, "prompt-fix.md"), Polish: filepath.Join(dir, "prompt-polish.md")}
+	m = send(m, key("esc"), key("p"), tea.PasteMsg{Content: "hi"}, key("tab"))
+	if s := screenText(m); !strings.Contains(s, "fix  polish  [shorten]  simplify  formal  email") {
+		t.Errorf("modes not shown:\n%s", s)
+	}
+	// A narrow window keeps the current mode in view.
+	m = send(m, tea.WindowSizeMsg{Width: 30, Height: 30}, key("tab"), key("tab"), key("tab"))
+	if s := screenText(m); !strings.Contains(s, "[email]") {
+		t.Errorf("current mode not in view:\n%s", s)
+	}
+	send(m, key("enter"))
+	if len(f.tries) != 1 || f.tries[0] != "email:hi" {
+		t.Errorf("tries = %q", f.tries)
+	}
+	// The prompt screen shows it too, and has nothing to reset it to.
+	m = send(m, tea.WindowSizeMsg{Width: 100, Height: 40}, key("esc"), key("v"), key("shift+tab"))
+	s := screenText(m)
+	if !strings.Contains(s, "[email]") || !strings.Contains(s, "Write an email.") || strings.Contains(s, "reset") {
+		t.Errorf("prompt screen:\n%s", s)
+	}
+	m = send(m, key("r"))
+	if _, err := os.Stat(filepath.Join(dir, "prompt-email.md")); err != nil {
+		t.Error("r moved the user's own mode away")
+	}
+}
+
+func TestDashboardShowsWarning(t *testing.T) {
+	f := &fakeBackend{}
+	m := newTestModel(f, &Choice{Fake: true})
+	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFormal, Input: "pay 12", Output: "pay $12", Warning: "a currency sign changed"})
+	m = send(m, tickMsg(time.Now()))
+	s := screenText(m)
+	for _, want := range []string{"check: a currency sign changed", "Check the result: a currency sign changed.", "Result"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("dashboard lacks %q:\n%s", want, s)
+		}
 	}
 }

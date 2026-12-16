@@ -1,5 +1,5 @@
-// Package server is prosemend's HTTP API: POST /fix and /polish take a
-// text and return the corrected text; GET /health reports the engine.
+// Package server is prosemend's HTTP API: POST /<mode> (/fix, /polish
+// or a user's own mode) takes a text and returns the corrected text; GET /health reports the engine.
 package server
 
 import (
@@ -25,13 +25,13 @@ const MaxText = 64 << 10
 // DefaultMaxFixChange is the default Server.MaxFixChange.
 const DefaultMaxFixChange = 0.3
 
-// Request is the JSON body of /fix and /polish. A body that is not JSON is
+// Request is the JSON body of POST /<mode>. A body that is not JSON is
 // taken as the text itself.
 type Request struct {
 	Text string `json:"text"`
 }
 
-// Response is the JSON answer of /fix and /polish.
+// Response is the JSON answer of POST /<mode>.
 type Response struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
@@ -42,8 +42,10 @@ type Response struct {
 	// says why.
 	Rejected bool   `json:"rejected,omitempty"`
 	Reason   string `json:"reason,omitempty"`
-	Engine   string `json:"engine"`
-	Ms       int64  `json:"ms"`
+	// Warning says what to check in a rewrite (every mode but fix), or "".
+	Warning string `json:"warning,omitempty"`
+	Engine  string `json:"engine"`
+	Ms      int64  `json:"ms"`
 }
 
 // ErrorResponse is the JSON body of every non-200 answer.
@@ -67,8 +69,10 @@ type Event struct {
 	RejectedAnswer string
 	// RejectReason says why, for the dashboard: "changes a number".
 	RejectReason string
-	Ratio        float64
-	Err          error
+	// Warning says what to check in the Output of a rewrite, or "".
+	Warning string
+	Ratio   float64
+	Err     error
 	// Reasoning is what a reasoning model thought before answering, or "".
 	Reasoning string
 	// Tokens and TokensPerSec are the engine's generation numbers, 0 when
@@ -84,7 +88,8 @@ type Server struct {
 	// means none.
 	Style func() string
 	// Prompt returns the system prompt for a mode, or "" for the built-in
-	// one. nil means always the built-in ones.
+	// one. A mode that has neither does not exist. nil means always the
+	// built-in ones.
 	Prompt func(engine.Mode) string
 	// MaxFixChange is the largest textdiff.ChangeRatio a fix answer may
 	// have. Above it, the answer is treated as a rewrite and the input is
@@ -111,8 +116,7 @@ const DefaultTimeout = 2 * time.Minute
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", s.health)
-	mux.HandleFunc("POST /fix", s.correct(engine.ModeFix))
-	mux.HandleFunc("POST /polish", s.correct(engine.ModePolish))
+	mux.HandleFunc("POST /{mode}", s.correct)
 	return mux
 }
 
@@ -129,34 +133,40 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, code, body)
 }
 
-func (s *Server) correct(mode engine.Mode) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		text, err := readText(r)
-		if err != nil {
-			code := http.StatusBadRequest
-			var tooBig *http.MaxBytesError
-			if errors.As(err, &tooBig) {
-				code = http.StatusRequestEntityTooLarge
-				err = fmt.Errorf("text is larger than %d KB", MaxText>>10)
-			}
-			writeJSON(w, code, ErrorResponse{err.Error()})
-			return
+func (s *Server) correct(w http.ResponseWriter, r *http.Request) {
+	mode, err := engine.ParseMode(r.PathValue("mode"))
+	if err == nil && !mode.Builtin() && (s.Prompt == nil || s.Prompt(mode) == "") {
+		err = fmt.Errorf("unknown mode %q: no built-in mode and no prompt-%s.md", mode, mode)
+	}
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, ErrorResponse{err.Error()})
+		return
+	}
+	text, err := readText(r)
+	if err != nil {
+		code := http.StatusBadRequest
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			code = http.StatusRequestEntityTooLarge
+			err = fmt.Errorf("text is larger than %d KB", MaxText>>10)
 		}
-		if strings.TrimSpace(text) == "" {
-			writeJSON(w, http.StatusBadRequest, ErrorResponse{"text is empty"})
-			return
-		}
-		resp, err := s.run(r.Context(), mode, text)
-		switch {
-		case errors.Is(err, engine.ErrNotReady):
-			writeJSON(w, http.StatusServiceUnavailable, ErrorResponse{err.Error()})
-		case errors.Is(err, context.Canceled):
-			// The client hung up; nobody reads the answer.
-		case err != nil:
-			writeJSON(w, http.StatusBadGateway, ErrorResponse{err.Error()})
-		default:
-			writeJSON(w, http.StatusOK, resp)
-		}
+		writeJSON(w, code, ErrorResponse{err.Error()})
+		return
+	}
+	if strings.TrimSpace(text) == "" {
+		writeJSON(w, http.StatusBadRequest, ErrorResponse{"text is empty"})
+		return
+	}
+	resp, err := s.run(r.Context(), mode, text)
+	switch {
+	case errors.Is(err, engine.ErrNotReady):
+		writeJSON(w, http.StatusServiceUnavailable, ErrorResponse{err.Error()})
+	case errors.Is(err, context.Canceled):
+		// The client hung up; nobody reads the answer.
+	case err != nil:
+		writeJSON(w, http.StatusBadGateway, ErrorResponse{err.Error()})
+	default:
+		writeJSON(w, http.StatusOK, resp)
 	}
 }
 
@@ -212,6 +222,8 @@ func (s *Server) run(ctx context.Context, mode engine.Mode, text string) (Respon
 			ev.Rejected, ev.RejectedAnswer, ev.RejectReason = true, out, reason
 			out = text
 		}
+	} else {
+		ev.Warning = strings.Join(textdiff.Warnings(text, out), ", ")
 	}
 	ev.Output = out
 	return Response{
@@ -220,6 +232,7 @@ func (s *Server) run(ctx context.Context, mode engine.Mode, text string) (Respon
 		Changed:  out != text,
 		Rejected: ev.Rejected,
 		Reason:   ev.RejectReason,
+		Warning:  ev.Warning,
 		Engine:   s.Engine.Name(),
 		Ms:       time.Since(ev.Start).Milliseconds(),
 	}, nil

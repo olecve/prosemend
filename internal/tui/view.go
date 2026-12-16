@@ -204,7 +204,7 @@ func (m model) dashboardView() string {
 	// cannot push it off the screen.
 	top = append(top,
 		cut(m.header()+"  "+status+"  "+st.Engine, w),
-		cut(hardware(st)+dimStyle.Render("API ")+addrStyle.Render(m.opt.Backend.Addr())+dimStyle.Render("  (POST /fix, /polish)"), w),
+		cut(hardware(st)+dimStyle.Render("API ")+addrStyle.Render(m.opt.Backend.Addr())+dimStyle.Render("  (POST /fix, /polish …)"), w),
 	)
 	if m.dl != nil {
 		// A download started in the picker keeps running here.
@@ -289,7 +289,7 @@ func (m model) eventList(events []server.Event, rows int) []string {
 		if e.Running {
 			d = time.Since(e.Start) // counts up with the ticks
 		}
-		line := fmt.Sprintf("%s  %-4s %-6s %5d ms %s  %s", e.Start.Format("15:04:05"), e.ID, e.Mode, d.Milliseconds(), speed, eventSummary(e))
+		line := fmt.Sprintf("%s  %-4s %-8s %5d ms %s  %s", e.Start.Format("15:04:05"), e.ID, e.Mode, d.Milliseconds(), speed, eventSummary(e))
 		if i == sel {
 			out = append(out, cut(cursorStyle.Render("▸ ")+line, m.width))
 		} else {
@@ -309,10 +309,14 @@ func eventSummary(e server.Event) string {
 		return warnStyle.Render("kept original: " + e.RejectReason)
 	}
 	d, i := textdiff.Changes(textdiff.Words(e.Input, e.Output))
+	out := okStyle.Render(fmt.Sprintf("-%d +%d words", d, i))
 	if d+i == 0 {
-		return dimStyle.Render("no changes")
+		out = dimStyle.Render("no changes")
 	}
-	return okStyle.Render(fmt.Sprintf("-%d +%d words", d, i))
+	if e.Warning != "" {
+		out += warnStyle.Render("  check: " + e.Warning)
+	}
+	return out
 }
 
 func (m model) diffView(events []server.Event, rows int) []string {
@@ -332,8 +336,11 @@ func (m model) diffView(events []server.Event, rows int) []string {
 func (m model) eventDiff(e server.Event, rows int) []string {
 	out := []string{boldStyle.Render("Changes in " + e.ID)}
 	rows-- // the heading above
-	label := "Fixed"
-	if e.Mode == engine.ModePolish {
+	label := "Result"
+	switch e.Mode {
+	case engine.ModeFix:
+		label = "Fixed"
+	case engine.ModePolish:
 		label = "Polished"
 	}
 	switch {
@@ -349,6 +356,10 @@ func (m model) eventDiff(e server.Event, rows int) []string {
 		rows--
 		out = append(out, m.block("Original (kept)", renderSide(chunks, textdiff.Delete), (rows+1)/2)...)
 		return append(out, m.block("Answer (not used)", renderSide(chunks, textdiff.Insert), rows/2)...)
+	}
+	if e.Warning != "" {
+		out = append(out, cut("  "+warnStyle.Render("Check the result: "+e.Warning+"."), m.width))
+		rows--
 	}
 	chunks := textdiff.Words(e.Input, e.Output)
 	if e.Reasoning == "" {

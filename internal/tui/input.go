@@ -2,12 +2,14 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/atotto/clipboard"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/olecve/prosemend/internal/engine"
 )
@@ -92,11 +94,50 @@ func newInput() textarea.Model {
 
 func (m *model) openInput(mode engine.Mode) {
 	m.inputMode, m.input, m.clipNote = mode, newInput(), ""
+	m.inputModes = m.modes() // once: it reads the prompts' folder
 	m.sizeInput()
 }
 
 func (m *model) closeInput() {
 	m.inputMode, m.input, m.clipNote = "", textarea.Model{}, ""
+}
+
+// modes are the built-in modes and the user's own ones.
+func (m model) modes() []engine.Mode {
+	if m.opt.Prompts == nil {
+		return engine.BuiltinModes
+	}
+	return m.opt.Prompts.Modes()
+}
+
+// nextMode is the mode step places after mode in modes, around the end.
+func nextMode(modes []engine.Mode, mode engine.Mode, step int) engine.Mode {
+	i := max(slices.Index(modes, mode), 0)
+	return modes[(i+step+len(modes))%len(modes)]
+}
+
+// modeTabs shows the modes on one line of at most width cells, with the
+// current one in brackets. When they do not fit, the first ones are left out
+// until the current one is in view.
+func modeTabs(modes []engine.Mode, current engine.Mode, width int) string {
+	at := max(slices.Index(modes, current), 0)
+	for start := 0; ; start++ {
+		var tabs []string
+		used := 0
+		for i, mode := range modes[start:] {
+			st, name := dimStyle, string(mode)
+			if start+i == at {
+				st, name = cursorStyle, "["+name+"]"
+			}
+			if start+i <= at {
+				used += len(name) + 2
+			}
+			tabs = append(tabs, st.Render(name))
+		}
+		if width <= 0 || used <= width || start == at {
+			return cut(strings.Join(tabs, "  "), width)
+		}
+	}
 }
 
 // sizeInput fits the box to the window: it grows with the text, to at most a
@@ -122,6 +163,12 @@ func (m *model) pasteInput(s string) {
 
 func (m model) inputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
+	case "tab":
+		m.inputMode = nextMode(m.inputModes, m.inputMode, 1)
+		return m, nil
+	case "shift+tab":
+		m.inputMode = nextMode(m.inputModes, m.inputMode, -1)
+		return m, nil
 	case "esc":
 		m.closeInput()
 		return m, nil
@@ -155,17 +202,20 @@ func (m model) inputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 // inputView is the box with a title line above and the keys below.
 func (m model) inputView() []string {
-	title := boldStyle.Render("Text to "+string(m.inputMode)) + "  "
-	if m.clipNote != "" {
-		title += m.clipNote
-	} else if n := m.input.LineCount(); n > 1 {
-		title += dimStyle.Render(fmt.Sprintf("line %d of %d", m.input.Line()+1, n))
+	note := m.clipNote
+	if n := m.input.LineCount(); note == "" && n > 1 {
+		note = dimStyle.Render(fmt.Sprintf("line %d of %d", m.input.Line()+1, n))
 	}
+	tabsWidth := 0
+	if m.width > 0 {
+		tabsWidth = max(m.width-ansi.StringWidth(note)-4, 10)
+	}
+	title := modeTabs(m.inputModes, m.inputMode, tabsWidth) + "    " + note
 	newLine := "ctrl+j"
 	if m.shiftEnter {
 		newLine = "shift+enter"
 	}
-	keys := []string{"enter", "send", newLine, "new line"}
+	keys := []string{"enter", "send", newLine, "new line", "tab", "mode"}
 	if m.input.HasSelection() {
 		keys = append(keys, "ctrl+c", "copy", "ctrl+x", "cut")
 	} else {

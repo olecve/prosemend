@@ -1,6 +1,6 @@
 // Command prosemend fixes typos, grammar and missing articles with a
 // local model. Run it with no command to start the server and the terminal
-// UI; run "prosemend fix" or "prosemend polish" to correct stdin
+// UI; run "prosemend fix", "prosemend polish" or another mode to correct stdin
 // through a running server (the macOS Quick Action does this).
 package main
 
@@ -31,12 +31,15 @@ var version = "dev"
 
 func main() {
 	if len(os.Args) > 1 {
-		switch os.Args[1] {
-		case "fix", "polish":
-			os.Exit(runClient(os.Args[1], os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
-		case "version", "-version", "--version":
+		switch arg := os.Args[1]; {
+		case arg == "version" || arg == "-version" || arg == "--version":
 			fmt.Println("prosemend", version)
 			return
+		case arg == "help":
+			os.Args[1] = "-h"
+		case !strings.HasPrefix(arg, "-"):
+			// A mode. The running server knows the user's own ones.
+			os.Exit(runClient(arg, os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
 		}
 	}
 	if err := runServer(os.Args[1:]); err != nil {
@@ -78,7 +81,10 @@ func runClient(mode string, args []string, stdin io.Reader, stdout, stderr io.Wr
 		// JSON would replace the bad bytes, so the answer could not match.
 		return keep(1, "the text is not valid UTF-8; kept it unchanged")
 	}
-	m, _ := engine.ParseMode(mode)
+	m, err := engine.ParseMode(mode)
+	if err != nil {
+		return keep(2, "%v; kept the text unchanged", err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
 	resp, err := client.Correct(ctx, *url, m, string(in))
@@ -91,6 +97,9 @@ func runClient(mode string, args []string, stdin io.Reader, stdout, stderr io.Wr
 	}
 	if resp.Rejected {
 		fmt.Fprintf(stderr, "prosemend: the answer %s, which fix mode does not allow; kept the original\n", resp.Reason)
+	}
+	if resp.Warning != "" {
+		fmt.Fprintf(stderr, "prosemend: check the result: %s\n", resp.Warning)
 	}
 	return 0
 }

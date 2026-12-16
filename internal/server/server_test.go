@@ -232,3 +232,31 @@ func TestFixRejectsMeaningChange(t *testing.T) {
 		}
 	}
 }
+
+func TestRewriteKeepsTheAnswerAndWarns(t *testing.T) {
+	var last Event
+	ts := newTest(t, &Server{Engine: &rewriter{answer: "We will not pay $1200."}, OnEvent: func(e Event) { last = e }})
+	code, out := post(t, ts.URL+"/formal", "text/plain", "we wont pay 1200")
+	if code != 200 || out["text"] != "We will not pay $1200." || out["warning"] != "a currency sign changed" {
+		t.Errorf("%d %v", code, out)
+	}
+	if last.Warning != "a currency sign changed" || last.Rejected {
+		t.Errorf("event = %+v", last)
+	}
+}
+
+func TestOwnModeNeedsAPrompt(t *testing.T) {
+	e := &rewriter{answer: "hi"}
+	ts := newTest(t, &Server{Engine: e, Prompt: func(m engine.Mode) string {
+		if m == "email" {
+			return "Write an email."
+		}
+		return ""
+	}})
+	if code, _ := post(t, ts.URL+"/email", "text/plain", "x"); code != 200 || e.got.Prompt != "Write an email." {
+		t.Errorf("own mode: %d, prompt %q", code, e.got.Prompt)
+	}
+	if code, out := post(t, ts.URL+"/letter", "text/plain", "x"); code != 404 || !strings.Contains(out["error"].(string), "unknown mode") {
+		t.Errorf("unknown mode: %d %v", code, out)
+	}
+}
