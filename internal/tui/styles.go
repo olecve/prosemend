@@ -21,11 +21,15 @@ var (
 	warnStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
 	errStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
 	addrStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
-	keyStyle    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("0")).Background(lipgloss.Color("7"))
+	// Reverse swaps the theme's own text and background colors, which are
+	// readable together in every theme. A fixed pair like 0 on 7 is not.
+	keyStyle = lipgloss.NewStyle().Bold(true).Reverse(true)
 	// Removed words in the original and added words in the new text. Struck
 	// through and underlined too, for those who cannot tell red from green.
-	delStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("1")).Strikethrough(true)
-	insStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("2")).Underline(true)
+	// No background: light themes have a dark red and green, and black text
+	// on them cannot be read.
+	delStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("1")).Strikethrough(true)
+	insStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("2")).Underline(true)
 )
 
 // keyBar renders "key label" pairs on one line. When they do not fit in
