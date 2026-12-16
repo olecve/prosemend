@@ -45,9 +45,21 @@ func openBox(t *testing.T, text string) (model, *fakeBackend) {
 
 func TestInputArrowsMoveTheCursor(t *testing.T) {
 	m, f := openBox(t, "one\ntwo")
-	m = send(m, key("left"), key("X"), key("up"), key("Y"), key("enter"), key("ctrl+s"))
-	if want := "fix:oneY\n\ntwXo"; len(f.tries) != 1 || f.tries[0] != want {
+	m = send(m, key("left"), key("X"), key("up"), key("Y"), key("shift+enter"), key("ctrl+j"), key("enter"))
+	if want := "fix:oneY\n\n\ntwXo"; len(f.tries) != 1 || f.tries[0] != want {
 		t.Errorf("tries = %q, want %q", f.tries, want)
+	}
+}
+
+// The key bar names a new-line key that the terminal can report.
+func TestInputNamesAWorkingNewLineKey(t *testing.T) {
+	m, _ := openBox(t, "x")
+	if s := screenText(m); !strings.Contains(s, "ctrl+j  new line") {
+		t.Errorf("plain terminal:\n%s", s)
+	}
+	m = send(m, tea.KeyboardEnhancementsMsg{Flags: 1})
+	if s := screenText(m); !strings.Contains(s, "shift+enter  new line") {
+		t.Errorf("terminal with shift+enter:\n%s", s)
 	}
 }
 
@@ -66,7 +78,7 @@ func TestInputCopyCutPaste(t *testing.T) {
 	}
 	*clip = "a\r\nb"
 	m = press(t, m, "ctrl+v")
-	send(m, key("ctrl+s"))
+	send(m, key("enter"))
 	if len(f.tries) != 1 || f.tries[0] != "fix:a\nb" {
 		t.Errorf("tries = %q", f.tries)
 	}
@@ -127,7 +139,7 @@ func TestLongInputScrollsAndIsKept(t *testing.T) {
 			t.Errorf("%dx%d: the cursor or the keys are not in view:\n%s", size.Width, size.Height, s)
 		}
 	}
-	send(m, key("ctrl+s"))
+	send(m, key("enter"))
 	if len(f.tries) != 1 || f.tries[0] != "fix:"+text {
 		t.Error("the sent text is not the pasted text")
 	}

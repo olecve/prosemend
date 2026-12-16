@@ -88,6 +88,8 @@ func key(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyEnd}
 	case "pgdown":
 		return tea.KeyPressMsg{Code: tea.KeyPgDown}
+	case "shift+enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift}
 	case "left":
 		return tea.KeyPressMsg{Code: tea.KeyLeft}
 	case "shift+left":
@@ -173,7 +175,7 @@ func TestTryFixShowsDiff(t *testing.T) {
 	if s := screenText(m); !strings.Contains(s, "┃ teh cat") {
 		t.Errorf("input line not shown:\n%s", s)
 	}
-	m = send(m, key("ctrl+s"), tickMsg(time.Now()))
+	m = send(m, key("enter"), tickMsg(time.Now()))
 	if len(f.tries) != 1 || f.tries[0] != "fix:teh cat" {
 		t.Fatalf("tries = %q", f.tries)
 	}

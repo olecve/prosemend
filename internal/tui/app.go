@@ -96,6 +96,7 @@ type model struct {
 	follow     bool        // keep the newest event selected
 	inputMode  engine.Mode // the try-it box is open while this is set
 	input      textarea.Model
+	shiftEnter bool   // the terminal tells shift+enter from enter
 	clipNote   string // the last copy or paste result, until the next key
 
 	// full view of one request, open while detailID is set
@@ -247,6 +248,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.inputMode != "" {
 			m.pasteInput(msg.Content)
 		}
+	case tea.KeyboardEnhancementsMsg:
+		m.shiftEnter = msg.SupportsKeyDisambiguation()
 	case copiedMsg:
 		m.clipNote = okStyle.Render("copied")
 		if msg.err != nil {

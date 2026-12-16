@@ -65,8 +65,9 @@ func newInput() textarea.Model {
 	t.MaxContentHeight = unlimited
 
 	k := &t.KeyMap
-	// ctrl+s sends, in inputKey.
-	k.InsertNewline.SetKeys("enter", "ctrl+j", "shift+enter", "alt+enter")
+	// As in chat apps: enter sends (in inputKey), shift+enter starts a new line.
+	// Terminals that send shift+enter as a plain enter have ctrl+j.
+	k.InsertNewline.SetKeys("shift+enter", "ctrl+j", "alt+enter")
 	k.LineStart.SetKeys("home")
 	k.SelectAll.SetKeys("ctrl+a", "super+a")
 	// inputKey copies and pastes itself: the text area would turn each
@@ -124,7 +125,7 @@ func (m model) inputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		m.closeInput()
 		return m, nil
-	case "ctrl+s", "ctrl+enter", "super+enter": // not every terminal reports the last two
+	case "enter", "ctrl+enter", "super+enter":
 		if text := m.input.Value(); text != "" {
 			m.opt.Backend.Try(m.inputMode, text)
 			m.follow = true
@@ -160,7 +161,11 @@ func (m model) inputView() []string {
 	} else if n := m.input.LineCount(); n > 1 {
 		title += dimStyle.Render(fmt.Sprintf("line %d of %d", m.input.Line()+1, n))
 	}
-	keys := []string{"ctrl+s", "send", "enter", "new line"}
+	newLine := "ctrl+j"
+	if m.shiftEnter {
+		newLine = "shift+enter"
+	}
+	keys := []string{"enter", "send", newLine, "new line"}
 	if m.input.HasSelection() {
 		keys = append(keys, "ctrl+c", "copy", "ctrl+x", "cut")
 	} else {

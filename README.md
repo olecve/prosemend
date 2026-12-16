@@ -25,7 +25,7 @@ make build
 ./dist/prosemend -engine fake      # or ./dist/prosemend and pick "Fake engine"
 ```
 
-Press `f`, type `teh cat`, press `ctrl+s`. The dashboard shows the original with removed words in red and the fixed text with added words in green. From another terminal:
+Press `f`, type `teh cat`, press `enter`. The dashboard shows the original with removed words in red and the fixed text with added words in green. From another terminal:
 
 ```sh
 echo "i will recieve teh parcel" | ./dist/prosemend fix
@@ -127,8 +127,9 @@ hotkey is macOS only; `prosemend.exe fix` works from scripts and other hotkey to
   give none. Like the texts, the reasoning is only shown, never logged. A long text is cut to fit; `enter` opens
   the selected request in full, to scroll with `↑↓`, `pgup`/`pgdn` and `home`/`end`, and `esc` goes back.
 
-- **Text box:** `f` (fix) or `p` (polish) opens a box to type or paste a text. `enter` starts a new line and
-  `ctrl+s` sends the text (`ctrl+enter` too, in terminals that report it). The arrows, `home`/`end` and `pgup`/`pgdn` move the
+- **Text box:** `f` (fix) or `p` (polish) opens a box to type or paste a text. As in most chat apps, `enter` sends it
+  and `shift+enter` starts a new line. If your terminal does not report `shift+enter`, the key bar shows `ctrl+j`, which
+  works everywhere. The arrows, `home`/`end` and `pgup`/`pgdn` move the
   cursor, and `alt` or `ctrl` with `←→` jumps by word. `shift` with the arrows selects and `ctrl+a` selects all. `ctrl+c`
   copies the selection, `ctrl+x` cuts it and `ctrl+v` pastes; your terminal's own paste key works too. With nothing
   selected, `ctrl+c` quits prosemend. The box grows up to a third of the window, then scrolls. Tabs become 4 spaces.
