@@ -97,11 +97,12 @@ type model struct {
 	inputMode  engine.Mode   // the try-it box is open while this is set
 	inputModes []engine.Mode // what tab goes through in the box
 	input      textarea.Model
-	shiftEnter bool   // the terminal tells shift+enter from enter
-	draft      string // the text of a box closed with esc, for the next one
-	inputStart string // the text the box opened with
-	help       bool   // the help screen is open
-	clipNote   string // the last copy or paste result, until the next key
+	shiftEnter bool        // the terminal tells shift+enter from enter
+	draft      string      // the text of a box closed with esc, for the next one
+	inputStart string      // the text the box opened with
+	lastMode   engine.Mode // what was sent last; a paste on the dashboard opens the box with it
+	help       bool        // the help screen is open
+	clipNote   string      // the last copy or paste result, until the next key
 
 	// full view of one request, open while detailID is set
 	detailID     string
@@ -142,7 +143,7 @@ func tick() tea.Cmd {
 }
 
 func newModel(opt Options) model {
-	m := model{opt: opt, follow: true}
+	m := model{opt: opt, follow: true, lastMode: engine.ModeFix}
 	m.rescan("")
 	if opt.Start != nil {
 		if err := opt.Backend.Start(*opt.Start); err != nil {
@@ -252,8 +253,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.linking {
 			m.linkText = append(m.linkText, []rune(msg.Content)...)
 		}
-		if m.inputMode != "" {
+		switch {
+		case m.inputMode != "":
 			m.pasteInput(msg.Content)
+		case m.screen != screenDashboard || m.help || m.promptMode != "":
+		case strings.TrimSpace(msg.Content) == "":
+			m.clipNote = warnStyle.Render("no text to paste")
+		default:
+			m.detailID = ""
+			m.openInput(m.lastMode, msg.Content)
 		}
 	case tea.KeyboardEnhancementsMsg:
 		m.shiftEnter = msg.SupportsKeyDisambiguation()
@@ -402,6 +410,8 @@ func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.copyAnswer(m.selectedID)
 	case "e":
 		m.reuse(m.selectedID)
+	case "ctrl+v", "super+v":
+		return m, pasteText
 	case "f":
 		m.openInput(engine.ModeFix, m.draft)
 	case "p":
@@ -439,6 +449,8 @@ func (m model) detailKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "e":
 		m.reuse(m.detailID)
 		return m, nil
+	case "ctrl+v", "super+v":
+		return m, pasteText
 	case "esc", "enter":
 		m.detailID = ""
 	case "up", "k":

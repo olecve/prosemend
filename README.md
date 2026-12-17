@@ -153,6 +153,8 @@ when you delete the file.
   copies the selection, `ctrl+x` cuts it and `ctrl+v` pastes; your terminal's own paste key works too. With nothing
   selected, `ctrl+c` quits prosemend. `esc` closes the box and keeps the text for the next time you open it, until you
   quit. The box grows up to a third of the window, then scrolls. Tabs become 4 spaces.
+- **Pasting:** `ctrl+v` on the dashboard, or your terminal's own paste key, opens the box with the text from the
+  clipboard, in the mode you used last. `enter` sends it, so paste, `enter`, `c` is the whole round.
 - **Copying the result:** `c` on the dashboard or in the full view copies the selected request's result with its own
   line breaks. Selecting it with the mouse would also copy the line breaks and spaces that the window adds. When `fix`
   kept the original, `c` copies the original and `a` copies the answer it did not use.

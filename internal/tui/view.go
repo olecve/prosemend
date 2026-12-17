@@ -228,7 +228,7 @@ func (m model) dashboardView() string {
 	if m.inputMode != "" {
 		bottom = m.inputView()
 	} else {
-		keys := []string{"f", "fix", "p", "polish"}
+		keys := []string{"f", "fix", "p", "polish", "ctrl+v", "paste"}
 		if i := selectedIndex(events, m.selectedID); i >= 0 {
 			keys = append(keys, "enter", "open")
 			keys = append(append(keys, copyKeys(events[i])...), "e", "reuse")
@@ -247,6 +247,9 @@ func (m model) dashboardView() string {
 	diffRows := max(rest-listRows-logRows-4, 2)
 
 	mid := []string{boldStyle.Render("Recent requests")}
+	if len(events) == 0 && m.clipNote != "" && m.inputMode == "" {
+		mid[0] = cut(mid[0]+"  "+m.clipNote, w) // otherwise it is next to the diff
+	}
 	mid = append(mid, m.eventList(events, listRows)...)
 	mid = append(mid, "")
 	mid = append(mid, m.diffView(events, diffRows)...)
@@ -295,7 +298,7 @@ func (m model) linkLine() string {
 
 func (m model) eventList(events []server.Event, rows int) []string {
 	if len(events) == 0 {
-		return []string{dimStyle.Render("  none yet: press f, or use the Quick Action")}
+		return []string{dimStyle.Render("  none yet: press f to write, ctrl+v to paste, or use the Quick Action")}
 	}
 	// Keep the selection in view.
 	sel := selectedIndex(events, m.selectedID)
@@ -376,8 +379,8 @@ func (m model) eventDiff(e server.Event, rows int) []string {
 		chunks := textdiff.Words(e.Input, e.RejectedAnswer)
 		out = append(out, cut("  "+warnStyle.Render("The answer "+e.RejectReason+", which fix mode does not allow, so the original was kept."), m.width))
 		rows--
-		out = append(out, m.block("Original (kept)", renderSide(chunks, textdiff.Delete), (rows+1)/2)...)
-		return append(out, m.block("Answer (not used)", renderSide(chunks, textdiff.Insert), rows/2)...)
+		out = append(out, withKey(m.block("Original (kept)", renderSide(chunks, textdiff.Delete), (rows+1)/2), "c")...)
+		return append(out, withKey(m.block("Answer (not used)", renderSide(chunks, textdiff.Insert), rows/2), "a")...)
 	}
 	if e.Warning != "" {
 		out = append(out, cut("  "+warnStyle.Render("Check the result: "+e.Warning+"."), m.width))
@@ -386,12 +389,18 @@ func (m model) eventDiff(e server.Event, rows int) []string {
 	chunks := textdiff.Words(e.Input, e.Output)
 	if e.Reasoning == "" {
 		out = append(out, m.block("Original", renderSide(chunks, textdiff.Delete), (rows+1)/2)...)
-		return append(out, m.block(label, renderSide(chunks, textdiff.Insert), rows/2)...)
+		return append(out, withKey(m.block(label, renderSide(chunks, textdiff.Insert), rows/2), "c")...)
 	}
 	// A reasoning model's thinking goes last, in what room is left.
 	out = append(out, m.block("Original", renderSide(chunks, textdiff.Delete), (rows+2)/3)...)
-	out = append(out, m.block(label, renderSide(chunks, textdiff.Insert), (rows+1)/3)...)
+	out = append(out, withKey(m.block(label, renderSide(chunks, textdiff.Insert), (rows+1)/3), "c")...)
 	return append(out, m.block("Model's reasoning", dimStyle.Render(e.Reasoning), rows/3)...)
+}
+
+// withKey puts the key that copies a block's text next to its label.
+func withKey(block []string, key string) []string {
+	block[0] += "  " + keyStyle.Render(" "+key+" ") + " copy"
+	return block
 }
 
 // block shows a label and a wrapped, indented text in at most rows lines.

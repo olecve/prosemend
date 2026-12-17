@@ -9,6 +9,7 @@ import (
 // blank line.
 var helpKeys = [][2]string{
 	{"f  p", "write a text to fix or to polish; tab changes the mode"},
+	{"ctrl+v", "paste a text into the box, in the mode you used last"},
 	{"↑↓", "select a request"},
 	{"enter", "open the selected request in full"},
 	{"c", "copy the result"},

@@ -211,7 +211,7 @@ func (m model) inputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "enter", "ctrl+enter", "super+enter":
 		if text := m.input.Value(); text != "" {
 			m.opt.Backend.Try(m.inputMode, text)
-			m.follow = true
+			m.follow, m.lastMode = true, m.inputMode
 			if m.inputStart == m.draft {
 				m.draft = ""
 			}

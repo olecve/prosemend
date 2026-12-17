@@ -106,3 +106,27 @@ func TestSeconds(t *testing.T) {
 		}
 	}
 }
+
+func TestPasteOnTheDashboardOpensTheBox(t *testing.T) {
+	clip := fakeClipboard(t, " \n")
+	f := &fakeBackend{}
+	m := newTestModel(f, &Choice{Fake: true})
+	m = press(t, m, "ctrl+v")
+	if s := screenText(m); m.inputMode != "" || !strings.Contains(s, "no text to paste") {
+		t.Errorf("empty clipboard:\n%s", s)
+	}
+	*clip = "teh cat"
+	m = send(press(t, m, "ctrl+v"), key("tab"), key("enter"), tickMsg(time.Now()))
+	if s := screenText(m); !strings.Contains(s, "Polished   c  copy") {
+		t.Errorf("no copy key next to the result:\n%s", s)
+	}
+	// The terminal's own paste, from the full view, in the mode used last.
+	m = send(m, key("enter"), tea.PasteMsg{Content: "two"}, key("enter"))
+	if want := "polish:teh cat polish:two"; strings.Join(f.tries, " ") != want {
+		t.Errorf("tries = %q, want %q", f.tries, want)
+	}
+	// Other screens ignore it.
+	if m = send(m, key("?"), tea.PasteMsg{Content: "x"}); m.inputMode != "" {
+		t.Error("a paste on the help screen opened the box")
+	}
+}
