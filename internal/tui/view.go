@@ -133,7 +133,13 @@ func (m model) pickerView() string {
 	if m.height > 0 {
 		list = scrollList(list, cursorLine, m.height-len(head)-len(b))
 	}
-	return strings.Join(append(append(head, list...), b...), "\n")
+	all := append(append(head, list...), b...)
+	if m.height > 0 && len(all) > m.height {
+		// Too short for all of it: the key bar stays, in place of a line
+		// of the footer.
+		all = append(all[:m.height-1], all[len(all)-1])
+	}
+	return strings.Join(all, "\n")
 }
 
 // scrollList shows the part of a list that fits in rows lines, with the
@@ -243,7 +249,7 @@ func (m model) dashboardView() string {
 	// Split the rest between the request list, the diff and the log.
 	rest := max(m.height-len(top)-len(bottom)-1, 9)
 	listRows := min(max(len(events), 1), max(rest/4, 3))
-	logRows := max(rest/5, 2)
+	logRows := min(max(len(m.dashboardLogs()), 1), max(rest/6, 2))
 	diffRows := max(rest-listRows-logRows-4, 2)
 
 	mid := []string{boldStyle.Render("Recent requests")}
@@ -473,8 +479,14 @@ func (m model) block(label, text string, rows int) []string {
 	return out
 }
 
+// dashboardLogs are the log lines worth the room: the list of requests shows
+// how each one went, unless it failed.
+func (m model) dashboardLogs() []LogLine {
+	return slices.DeleteFunc(m.opt.State.Logs(), func(l LogLine) bool { return l.Request && !l.Err })
+}
+
 func (m model) logView(rows int) []string {
-	logs := m.opt.State.Logs()
+	logs := m.dashboardLogs()
 	if len(logs) > rows {
 		logs = logs[len(logs)-rows:]
 	}

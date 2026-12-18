@@ -92,6 +92,18 @@ func TestCutBlockKeepsSomeText(t *testing.T) {
 	}
 }
 
+func TestPickerKeepsKeysInATinyWindow(t *testing.T) {
+	f := &fakeBackend{}
+	for _, name := range strings.Fields("a b c d e f g h i j") {
+		f.models = append(f.models, ModelFile{Path: "models/" + name + ".gguf"})
+	}
+	m := send(newTestModel(f, nil), tea.WindowSizeMsg{Width: 45, Height: 12})
+	lines := strings.Split(screenText(m), "\n")
+	if len(lines) != 12 || !strings.Contains(lines[11], "quit") {
+		t.Errorf("%d lines:\n%s", len(lines), strings.Join(lines, "\n"))
+	}
+}
+
 func TestDashboardHintsAtWhyAndKeepsRequestsOutOfTheLog(t *testing.T) {
 	f := &fakeBackend{}
 	m := newTestModel(f, &Choice{Fake: true})
@@ -103,6 +115,10 @@ func TestDashboardHintsAtWhyAndKeepsRequestsOutOfTheLog(t *testing.T) {
 	}
 	if !strings.Contains(s, "w  why: the model explains each change") {
 		t.Errorf("no why hint:\n%s", s)
+	}
+	// The log leaves out what the request list shows.
+	if strings.Contains(s, "r1 fix:") {
+		t.Errorf("request in the log:\n%s", s)
 	}
 }
 

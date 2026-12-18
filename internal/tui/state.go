@@ -67,6 +67,9 @@ type LogLine struct {
 	Time time.Time
 	Text string
 	Err  bool
+	// Request marks a line about one request, which the request list
+	// shows too.
+	Request bool
 }
 
 const (
@@ -109,13 +112,13 @@ func (s *State) AddEvent(e server.Event) {
 	switch {
 	case e.Running:
 	case e.Err != nil:
-		s.Errorf("%s %s failed: %v", e.ID, e.Mode, e.Err)
+		s.log(true, true, "%s %s failed: %v", e.ID, e.Mode, e.Err)
 	case e.Rejected:
-		s.Logf("%s %s: the answer %s, kept the original", e.ID, e.Mode, e.RejectReason)
+		s.log(false, true, "%s %s: the answer %s, kept the original", e.ID, e.Mode, e.RejectReason)
 	case e.Warning != "":
-		s.Logf("%s %s: %s, check the result: %s", e.ID, e.Mode, seconds(e.Duration), e.Warning)
+		s.log(false, true, "%s %s: %s, check the result: %s", e.ID, e.Mode, seconds(e.Duration), e.Warning)
 	default:
-		s.Logf("%s %s: %s", e.ID, e.Mode, seconds(e.Duration))
+		s.log(false, true, "%s %s: %s", e.ID, e.Mode, seconds(e.Duration))
 	}
 }
 
@@ -127,15 +130,18 @@ func (s *State) Events() []server.Event {
 }
 
 // Logf adds a log line. Never log the texts people correct.
-func (s *State) Logf(format string, a ...any) { s.log(false, format, a...) }
+func (s *State) Logf(format string, a ...any) { s.log(false, false, format, a...) }
 
 // Errorf adds an error log line.
-func (s *State) Errorf(format string, a ...any) { s.log(true, format, a...) }
+func (s *State) Errorf(format string, a ...any) { s.log(true, false, format, a...) }
 
-func (s *State) log(isErr bool, format string, a ...any) {
+// RequestLogf adds a log line about one request.
+func (s *State) RequestLogf(format string, a ...any) { s.log(false, true, format, a...) }
+
+func (s *State) log(isErr, request bool, format string, a ...any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.logs = append(s.logs, LogLine{Time: s.now(), Text: fmt.Sprintf(format, a...), Err: isErr})
+	s.logs = append(s.logs, LogLine{Time: s.now(), Text: fmt.Sprintf(format, a...), Err: isErr, Request: request})
 	s.nlogs++
 	if len(s.logs) > maxLogs {
 		s.logs = s.logs[len(s.logs)-maxLogs:]

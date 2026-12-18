@@ -158,6 +158,8 @@ when you delete the file.
 - **Copying the result:** `c` on the dashboard or in the full view copies the selected request's result with its own
   line breaks. Selecting it with the mouse would also copy the line breaks and spaces that the window adds. When `fix`
   kept the original, `c` copies the original and `a` copies the answer it did not use.
+- **Log:** engine events and errors. How each request went is in the list above, so the log leaves that out; `-plain`
+  prints all of it.
 - **Learning from your mistakes:** under each result, `w` (why) asks the model to explain each change in a line: what was
   wrong and the rule, like `"has" → "have": With "I", "you", "we" and "they", use "have".` prosemend lists the
   changes itself, so the model explains only what really changed. It takes a few seconds. Small models are often right

@@ -276,7 +276,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.opt.State.Errorf("%s explain failed: %v", msg.id, msg.err)
 		} else {
-			m.opt.State.Logf("%s explained: %s", msg.id, seconds(msg.took))
+			m.opt.State.RequestLogf("%s explained: %s", msg.id, seconds(msg.took))
 		}
 	case pasteFailedMsg:
 		m.clipNote = errStyle.Render("cannot paste: " + msg.err.Error())
