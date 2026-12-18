@@ -43,3 +43,20 @@ func TestSamplesParse(t *testing.T) {
 		t.Errorf("first sample: %+v", s)
 	}
 }
+
+// The correct texts have no mistakes for the checks to find.
+func TestCleanSamplesParse(t *testing.T) {
+	raw, err := os.ReadFile("testdata/clean.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	samples, err := ParseSamples(string(raw))
+	if err != nil || len(samples) < 10 {
+		t.Fatalf("%d samples, %v", len(samples), err)
+	}
+	for _, s := range samples {
+		if s.Want != nil {
+			t.Errorf("%q has a wanted wording", s.Text)
+		}
+	}
+}

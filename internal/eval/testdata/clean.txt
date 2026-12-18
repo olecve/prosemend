@@ -1,0 +1,15 @@
+# Made-up English work messages without mistakes, like the results that the s, g and t keys
+# send on: a good shorten, friendly or formal answer changes most of them.
+Hey, can you check the report? I think there are some numbers that don't look right, and we need to fix it before Friday.
+Could you please send me the slides? I don't have them yet, and we're presenting at 10.
+I just wanted to let you know that I have finished the first part of the review, and I will send you my notes tomorrow morning.
+Thanks for the quick reply! I'll take a look at it tomorrow.
+I'm going to be a bit late today because my train is delayed. I should be there by 9:30.
+The new version is deployed. Let me know if you see anything strange.
+I would like to inform you that the meeting has been moved to Thursday at 14:30.
+Please make sure that all the tests pass before you merge your changes into the main branch.
+I don't think we should change the API now. It would break the mobile app, and we have no time to fix it before the release.
+Do you have a minute to talk about the budget?
+We need the signed contract by the end of the month, otherwise the price goes up by 10%.
+Great job on the demo yesterday, the client really liked it.
+How is it going?

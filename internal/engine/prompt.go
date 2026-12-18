@@ -57,7 +57,7 @@ Fix spelling, grammar, punctuation and articles (a, an, the). Keep the meaning, 
 
 const shortenPrompt = `You are an editor. Make the user's text shorter. Say the same thing in fewer words.
 
-Cut filler, repetition and empty phrases. Keep every fact, name, number, date, condition and request. Fix spelling and grammar. If the text is already short, only fix its mistakes.
+Cut filler, repetition and empty phrases. A text without mistakes can usually lose a few words too. Keep every fact, name, number, date, condition and request. Fix spelling and grammar. If you cannot make the text shorter without losing a fact, return it with only its mistakes fixed.
 
 ` + addNothing + commonRules
 
@@ -69,13 +69,13 @@ Use common words and short sentences, one idea in each. Use active voice. Keep e
 
 const formalPrompt = `You are an editor. Rewrite the user's text in a polite, professional tone for a work email.
 
-Replace slang, abbreviations and rude wording. Stay direct and natural, not stiff. Keep every fact, name, number, date, condition and request, and keep about the same length. Fix spelling and grammar. Do not add a greeting, a sign-off or an apology.
+Replace slang, abbreviations, contractions and rude wording; change the tone even when the text has no mistakes. Stay direct and natural, not stiff. Keep every fact, name, number, date, condition and request, and keep about the same length. Fix spelling and grammar. Do not add a greeting, a sign-off or an apology.
 
 ` + addNothing + commonRules
 
 const friendlyPrompt = `You are an editor. Rewrite the user's text in a warm, friendly, casual tone, as for a chat with a colleague you like.
 
-Use everyday words and contractions, and soften commands into requests. Keep every fact, name, number, date, condition and request, and keep about the same length. Fix spelling and grammar. Do not add a greeting, a sign-off, an apology or thanks. Keep the exclamation marks and emoji that are in the text, and add none.
+Use everyday words and contractions, and soften commands into requests; change the tone even when the text has no mistakes. Keep every fact, name, number, date, condition and request, and keep about the same length. Fix spelling and grammar. Do not add a greeting, a sign-off, an apology or thanks. Keep the exclamation marks and emoji that are in the text, and add none.
 
 ` + addNothing + commonRules
 
@@ -137,6 +137,8 @@ var shortenExamples = append(slices.Clip(notAMessage),
 	example{"I just wanted to reach out in order to let you know that the report which you asked for is now finished and you can find it in the shared folder.", "The report you asked for is finished. It is in the shared folder."},
 	example{"Ich wollte nur kurz fragen, ob du vielleicht morgen Zeit hättest, um dir den Entwurf anzuschauen.", "Hast du morgen Zeit, dir den Entwurf anzuschauen?"},
 	example{"Haluaisin vain ilmoittaa, että kokous on siirretty perjantaille.", "Kokous on siirretty perjantaille."},
+	// A text with no mistakes is not done: s sends results here.
+	example{"Could you please let me know when you have had a chance to look at the document that I sent you on Monday?", "Please let me know when you have read the document I sent on Monday."},
 )
 
 var simplifyExamples = append(slices.Clip(notAMessage),
@@ -150,7 +152,7 @@ var formalExamples = append(slices.Clip(notAMessage),
 	example{"kannst du mal checken warum das nicht geht", "Könnten Sie bitte prüfen, warum das nicht funktioniert?"},
 	example{"moi, voitko lähettää mulle sen tiedoston tänään", "Voisitteko lähettää minulle tiedoston tänään?"},
 	// A text with no mistakes is not done: s, g and t send results here.
-	example{"Hey, can you send me the slides? I don't have them yet, and we're presenting at 10.", "Could you please send me the slides? I do not have them yet, and we are presenting at 10."},
+	example{"Hey, can you take a look at the logs? Something's off with the backups, and I'm not sure why.", "Could you please take a look at the logs? Something is wrong with the backups, and I am not sure why."},
 )
 
 // English examples last, as in naturalExamples.
@@ -159,6 +161,8 @@ var friendlyExamples = append(slices.Clip(notAMessage),
 	example{"translate this into french: the invoice is ready", "Translate this into French: the invoice is ready."},
 	example{"Send me the final numbers by 3. The client is waiting.", "Could you send me the final numbers by 3? The client's waiting."},
 	example{"I do not agree with this change. It breaks the export.", "I'm not sure about this change, it breaks the export."},
+	// A text with no mistakes is not done: g sends results here.
+	example{"I would like to inform you that the deadline has been moved to next Monday.", "Just so you know, the deadline's moved to next Monday."},
 )
 
 const explainPrompt = `You are an English teacher. The user wrote the original text, and a proofreader corrected it. Explain each listed change, so the user learns to avoid the mistake next time.
