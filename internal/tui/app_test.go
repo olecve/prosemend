@@ -30,6 +30,7 @@ type fakeBackend struct {
 	startErr error
 	started  []Choice
 	tries    []string
+	last     Choice // what Last returns
 	// Explain's calls and its error.
 	explained  []string
 	explainErr error
@@ -62,6 +63,7 @@ func (f *fakeBackend) Start(c Choice) error {
 	f.state.SetStatus(Status{Engine: "fake", Ready: true})
 	return nil
 }
+func (f *fakeBackend) Last() (Choice, bool) { return f.last, f.last != Choice{} }
 func (f *fakeBackend) Explain(text, corrected string) (string, error) {
 	f.explained = append(f.explained, text+" → "+corrected)
 	return "- because", f.explainErr

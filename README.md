@@ -178,6 +178,8 @@ when you delete the file.
 - **Using a text again:** `e` puts the selected request's original text back in the box, to try another mode or change it.
 - **Switching models:** the running model stops before the new one loads, as both may not fit in memory. If the new
   one fails to load, the log says why and prosemend goes back to the model that worked.
+- **Last model:** the picker opens on the model that loaded last time, so `enter` starts it. prosemend keeps its name
+  in `.last-model` in the models folder.
 - **Keys:** `?` lists all keys. `m` opens the model picker on the running model, and `esc` there comes back. When the
   window is narrow, the key bar leaves out keys from the end but always shows `help` and `quit`, or `back`.
 

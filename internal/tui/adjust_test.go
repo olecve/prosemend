@@ -62,3 +62,15 @@ func TestToneTrack(t *testing.T) {
 		t.Errorf("adjustBlock:\n%s", got)
 	}
 }
+
+func TestPickerStartsOnTheLastModel(t *testing.T) {
+	f := &fakeBackend{models: []ModelFile{{Path: "models/a.gguf"}, {Path: "models/b.gguf"}}, last: Choice{Model: "models/b.gguf"}}
+	m := newTestModel(f, nil)
+	if s := screenText(m); !strings.Contains(s, "▸ b.gguf") {
+		t.Errorf("cursor not on the last model:\n%s", s)
+	}
+	m = send(m, key("enter"))
+	if len(f.started) != 1 || f.started[0].Model != "models/b.gguf" {
+		t.Errorf("started %+v", f.started)
+	}
+}

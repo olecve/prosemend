@@ -146,6 +146,13 @@ func tick() tea.Cmd {
 func newModel(opt Options) model {
 	m := model{opt: opt, follow: true, lastMode: engine.ModeFix, explains: map[string]*explanation{}}
 	m.rescan("")
+	if last, ok := opt.Backend.Last(); ok {
+		for i, it := range m.items {
+			if it.isChoice(last) {
+				m.cursor = i
+			}
+		}
+	}
 	if opt.Start != nil {
 		if err := opt.Backend.Start(*opt.Start); err != nil {
 			m.pickerErr = err.Error()

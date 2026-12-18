@@ -38,6 +38,8 @@ type Backend interface {
 	// Try sends text through the API, like the Quick Action does. The
 	// result arrives as an Event in State.
 	Try(mode engine.Mode, text string)
+	// Last is the choice that loaded last time, for the picker to start on.
+	Last() (Choice, bool)
 	// Explain asks the engine why each change from text to corrected was
 	// made. It waits for the answer.
 	Explain(text, corrected string) (string, error)

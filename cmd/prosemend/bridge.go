@@ -100,9 +100,7 @@ func (b *bridge) start(c tui.Choice) error {
 		b.sw.Set(engine.Fake{Delay: 150 * time.Millisecond})
 		b.state.SetStatus(tui.Status{Engine: "fake", Choice: c, Ready: true})
 		b.state.Logf("started the fake engine")
-		b.mu.Lock()
-		b.working = &c
-		b.mu.Unlock()
+		b.loaded(c)
 		return nil
 	}
 
@@ -143,6 +141,41 @@ func (b *bridge) start(c tui.Choice) error {
 		b.watch(ctx, proc, eng, c)
 	}()
 	return nil
+}
+
+// lastFile, in the models folder, names the model that loaded last, for the
+// picker to start on. Hidden, as the folder is the user's.
+const lastFile = ".last-model"
+
+// loaded records c as the choice to go back to when the next one fails, and
+// as the one the picker starts on next time.
+func (b *bridge) loaded(c tui.Choice) {
+	b.mu.Lock()
+	b.working = &c
+	b.mu.Unlock()
+	name := "fake"
+	if !c.Fake {
+		name = filepath.Base(c.Model)
+	}
+	// A models folder that does not exist (yet) has no models to pick.
+	_ = os.WriteFile(filepath.Join(b.modelsDir, lastFile), []byte(name+"\n"), 0o644)
+}
+
+// Last returns the choice that loaded last time, if its model is still there.
+func (b *bridge) Last() (tui.Choice, bool) {
+	raw, err := os.ReadFile(filepath.Join(b.modelsDir, lastFile))
+	name := strings.TrimSpace(string(raw))
+	switch {
+	case err != nil || name == "" || name != filepath.Base(name):
+		return tui.Choice{}, false
+	case name == "fake":
+		return tui.Choice{Fake: true}, true
+	}
+	path := filepath.Join(b.modelsDir, name)
+	if _, err := os.Stat(path); err != nil {
+		return tui.Choice{}, false
+	}
+	return tui.Choice{Model: path}, true
 }
 
 // goBack starts the choice that worked before, after another one failed.
@@ -240,6 +273,7 @@ func (b *bridge) watch(ctx context.Context, proc *llama.Process, eng *engine.Lla
 		case err == nil:
 			if !ready {
 				b.state.Logf("llama-server is ready")
+				b.loaded(c)
 			}
 			ready = true
 			st.Ready = true

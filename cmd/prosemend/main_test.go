@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -85,7 +86,24 @@ func TestMain(m *testing.M) {
 		fmt.Println("llama_model_load: error loading model: failed to load model")
 		os.Exit(1)
 	}
+	if os.Getenv("PROSEMEND_TEST_GOOD_LLAMA") == "1" {
+		goodLlama()
+	}
 	os.Exit(m.Run())
+}
+
+// goodLlama acts as a llama-server that has loaded its model: it answers
+// /health on its --port until it is stopped.
+func goodLlama() {
+	port := ""
+	for i, a := range os.Args {
+		if a == "--port" && i+1 < len(os.Args) {
+			port = os.Args[i+1]
+		}
+	}
+	http.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `{"status":"ok"}`) })
+	fmt.Println(http.ListenAndServe("127.0.0.1:"+port, nil))
+	os.Exit(1)
 }
 
 // waitFor polls cond for up to 10 seconds.
@@ -267,5 +285,54 @@ func TestBridgeCloseRefusesLaterStarts(t *testing.T) {
 	}
 	if err := b.Start(tui.Choice{Fake: true}); err == nil || b.sw.Get() != nil {
 		t.Errorf("Start after Close: err %v, engine %v", err, b.sw.Get())
+	}
+}
+
+// A model that loaded is the one to go back to when the next one fails, and
+// the one the picker starts on next time.
+func TestBridgeRemembersTheModelThatLoaded(t *testing.T) {
+	b := newBridge(t)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.llamaBin = exe
+	good, broken := filepath.Join(b.modelsDir, "good.gguf"), filepath.Join(b.modelsDir, "broken.gguf")
+	for _, p := range []string{good, broken} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, ok := b.Last(); ok {
+		t.Error("Last before any start")
+	}
+	t.Setenv("PROSEMEND_TEST_GOOD_LLAMA", "1")
+	if err := b.Start(tui.Choice{Model: good}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "good.gguf ready", func() bool { return b.state.Status().Ready })
+	if last, ok := b.Last(); !ok || last.Model != good {
+		t.Errorf("Last = %+v, %v", last, ok)
+	}
+
+	t.Setenv("PROSEMEND_TEST_GOOD_LLAMA", "")
+	t.Setenv("PROSEMEND_TEST_BAD_LLAMA", "1")
+	if err := b.Start(tui.Choice{Model: broken}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "going back to good.gguf", func() bool { return logged(b, "going back to good.gguf") })
+	if last, _ := b.Last(); last.Model != good {
+		t.Errorf("a model that did not load became the last one: %+v", last)
+	}
+	b.Close()
+
+	// A file that names something else, or a model that is gone, is no choice.
+	for _, name := range []string{"../x.gguf", "gone.gguf"} {
+		if err := os.WriteFile(filepath.Join(b.modelsDir, lastFile), []byte(name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if c, ok := b.Last(); ok {
+			t.Errorf("%q: Last = %+v", name, c)
+		}
 	}
 }
