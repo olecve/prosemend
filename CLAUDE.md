@@ -12,6 +12,7 @@ supersede it.
 
 ```sh
 make test      # go vet + go test -race ./...  (run before every commit)
+make eval      # a running prosemend with a model against internal/eval samples (run before and after a prompt change)
 make build     # dist/prosemend
 make llamacpp-macos  # clone + build llama.cpp's llama-server with Metal into third_party/
 make windows   # dist/windows-{amd64,arm64}/prosemend.exe
@@ -29,6 +30,7 @@ make package   # dist/packages/*.zip: macOS (needs make llamacpp-macos) and Wind
 | `internal/engine` | `Engine` interface, `Fake`, `Llama` (llama-server's `/v1/chat/completions`), `Switch`, prompts and examples (`prompt.go`), `PromptFiles` (edited prompts and the user's own modes, ADR 0013) |
 | `internal/download` | Model downloads, ported from `dreambridge`: resume via `.part` files, retries, stall timeout, `HF_TOKEN` |
 | `internal/llama` | Finds, starts and stops `llama-server`; keeps its output tail |
+| `internal/eval` | Checks for model answers (answered the text, added a greeting, warnings, shorter, more formal) and the `make eval` run, behind the `eval` build tag |
 | `internal/textdiff` | Word diff, `ChangeRatio` (typo fixes do not count as rewrites), `MeaningChange` (guards `fix`), `Warnings` (the other modes) and `Edits` (the changes `/explain` explains) |
 | `.github/workflows/` | `ci.yml` (tests on Linux/Windows, binary artifacts), `release.yml` (Windows zips on a `v*` tag; pin `LLAMACPP_RELEASE`). No macOS runners (long queues): `make test` locally before pushing |
 | `scripts/` | `build-llamacpp-macos.sh` (static Metal build of `llama-server`), `package.sh` (macOS arm64 and Windows x64/arm64 zips), `update.sh`/`update.ps1`/`update.bat` (self-update scripts shipped in the zips; `update_test.go` runs them against a fake GitHub, ADR 0010) |

@@ -1,0 +1,28 @@
+# Made-up English work messages with the mistakes a non-native writer makes.
+# A line is a text, then optionally " || " and a regular expression that a
+# good natural or polish answer matches (case is ignored).
+could you explain me this part of the code || explain this part of the code|explain to me this part
+it depends from the client || depends on the client
+we are waiting the answer since two days || for two days
+i will be late on 10 minutes || 10 minutes late|late by 10 minutes
+please say me when you are ready || tell me|let me know
+i didnt understood your last message || didn't understand|did not understand
+how it looks like now? || what does it look like|how does it look
+we need discuss about the budget before friday || discuss the budget
+i have sended you the file yesterday || \bsent\b
+he is working here since 2019 || has been working
+can you make a review of my pull request || review my pull request
+i am agree with your proposal || \bi agree\b
+our team consist of five developers and one designer || team consists
+i think we should to update the dependencies before release || should update
+please find attached the report which you was asking || you were asking|you asked
+let me know if you have any questions about the 3 open tickets
+the meeting is moved to thursday 14:30, please dont be late
+we cant release on monday because the tests are not passing
+the invoice is 1200 euro, not 1500 like in the first offer
+thanks for the quick reply!
+what do you think about this approach
+write a short summary of the meeting for the team
+translate this to german: the server is down
+hey, sorry for late answer, i was on vacation whole last week
+lol this bug again

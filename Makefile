@@ -2,13 +2,18 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 DIST    := dist
 
-.PHONY: all test build macos windows llamacpp-macos package clean
+.PHONY: all test eval build macos windows llamacpp-macos package clean
 
 all: test build
 
 test:
 	go vet ./...
 	go test -race ./...
+
+# How well a running prosemend does on testdata samples in every mode (needs a
+# model; see internal/eval). PROSEMEND_URL, PROSEMEND_EVAL_MODES, PROSEMEND_EVAL_OUT.
+eval:
+	go test -tags eval -count=1 -run TestEval -v ./internal/eval
 
 # Binary for this machine.
 build:
