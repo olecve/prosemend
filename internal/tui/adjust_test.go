@@ -18,7 +18,7 @@ func TestAdjustKeysSendTheResult(t *testing.T) {
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Input: "pls send teh file asap", Output: "pls send the file asap"})
 	m = send(m, tickMsg(time.Now()))
 	s := screenText(m)
-	for _, want := range []string{"s  shorter", "g  friendlier", "t  more formal", "5 words", "casual ", " formal"} {
+	for _, want := range []string{"s  shorter", "g  friendlier", "t  formal", "5 words", "casual ", " formal"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q:\n%s", want, s)
 		}
@@ -58,8 +58,8 @@ func TestToneTrack(t *testing.T) {
 	if got := ansi.Strip(toneTrack(3, 3)); got != "━━━●━━━" || len([]rune(got)) != textdiff.ToneSteps {
 		t.Errorf("toneTrack(3, 3) = %q", got)
 	}
-	if got := ansi.Strip(strings.Join(adjustBlock("a b c d", "a b c"), "\n")); !strings.Contains(got, "4 → 3 words (-25%)") {
-		t.Errorf("adjustBlock:\n%s", got)
+	if got := ansi.Strip(measures("a b c d", "a b c")); got != "4 → 3 words  ·  casual ━━━●━━━ formal" {
+		t.Errorf("measures = %q", got)
 	}
 }
 

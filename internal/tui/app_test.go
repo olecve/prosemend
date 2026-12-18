@@ -193,7 +193,7 @@ func TestTryFixShowsDiff(t *testing.T) {
 		t.Fatalf("tries = %q", f.tries)
 	}
 	s := screenText(m)
-	for _, want := range []string{"● ready", "r1", "-1 +1 words", "Changes in r1", "Original", "teh cat", "Fixed", "the cat"} {
+	for _, want := range []string{"● ready", "r1", "-1 +1 words", "r1  fix", "Original", "teh cat", "Fixed", "the cat"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("dashboard lacks %q:\n%s", want, s)
 		}
@@ -282,7 +282,7 @@ func TestSelectionSurvivesDroppedEvents(t *testing.T) {
 		f.state.AddEvent(server.Event{ID: fmt.Sprintf("r%d", maxEvents+i+1), Mode: engine.ModeFix})
 	}
 	m = send(m, tickMsg(time.Now()))
-	if m.selectedID != "r99" || !strings.Contains(screenText(m), "Changes in r99") {
+	if m.selectedID != "r99" || !strings.Contains(screenText(m), "r99  fix") {
 		t.Errorf("selection moved to %q after old events were dropped", m.selectedID)
 	}
 	// Once the selected event itself is dropped, the oldest is selected.
@@ -704,7 +704,7 @@ func TestPromptScreen(t *testing.T) {
 	}
 
 	m = send(m, key("esc"))
-	if m.promptMode != "" || !strings.Contains(screenText(m), "Recent requests") {
+	if m.promptMode != "" || !strings.Contains(screenText(m), "Requests") {
 		t.Errorf("esc did not go back:\n%s", screenText(m))
 	}
 }
@@ -733,10 +733,13 @@ func TestDashboardShowsHardwareSpeedAndReasoning(t *testing.T) {
 		Input: "i saw cat", Output: "I saw a cat", TokensPerSec: 41.6, Tokens: 5, Reasoning: "Adds the missing article."})
 	m = send(m, tickMsg(time.Now()))
 	s := screenText(m)
-	for _, want := range []string{"GPU 35/35 layers", "RAM 2.74 GB", "900 ms   42 tok/s", "Model's reasoning", "Adds the missing article."} {
+	for _, want := range []string{"GPU 35/35 layers", "RAM 2.74 GB", "900 ms", "Model's reasoning", "Adds the missing article."} {
 		if !strings.Contains(s, want) {
 			t.Errorf("dashboard lacks %q:\n%s", want, s)
 		}
+	}
+	if s := screenText(send(m, key("enter"))); !strings.Contains(s, "42 tok/s") {
+		t.Errorf("full view lacks the speed:\n%s", s)
 	}
 	for _, c := range []struct {
 		st   Status
@@ -891,7 +894,7 @@ func TestFullViewShowsAndScrollsALongRequest(t *testing.T) {
 		t.Errorf("down past the end moved the scroll from %d to %d", end, m.detailScroll)
 	}
 	m = send(m, key("esc"))
-	if m.detailID != "" || !strings.Contains(screenText(m), "Recent requests") {
+	if m.detailID != "" || !strings.Contains(screenText(m), "Requests") {
 		t.Errorf("esc did not go back:\n%s", screenText(m))
 	}
 }

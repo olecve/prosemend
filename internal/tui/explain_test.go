@@ -110,11 +110,11 @@ func TestDashboardHintsAtWhyAndKeepsRequestsOutOfTheLog(t *testing.T) {
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Input: "teh cat", Output: "the cat"})
 	m = send(m, tickMsg(time.Now()), tea.WindowSizeMsg{Width: 120, Height: 30})
 	s := screenText(m)
-	if !regexpMatch(`Original\n +teh cat\n +Fixed   c  copy\n +the cat`, s) {
+	if !regexpMatch(`Original\n +teh cat\n +Fixed\n +the cat\n\n +c  copy   w  why`, s) {
 		t.Errorf("the result is not below the original:\n%s", s)
 	}
-	if !strings.Contains(s, "w  why: the model explains each change") {
-		t.Errorf("no why hint:\n%s", s)
+	if !strings.Contains(s, "w  why") {
+		t.Errorf("no why key:\n%s", s)
 	}
 	// The log leaves out what the request list shows.
 	if strings.Contains(s, "r1 fix:") {

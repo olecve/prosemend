@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -206,13 +207,9 @@ func (m model) dashboardView() string {
 	st := m.opt.State.Status()
 	events := m.opt.State.Events()
 
-	var top []string
-	// The hardware goes first on the second line, so a long model name
-	// cannot push it off the screen.
-	top = append(top,
-		cut(m.header()+"  "+statusBadge(st)+"  "+st.Engine, w),
-		cut(hardware(st)+dimStyle.Render("API ")+addrStyle.Render(m.opt.Backend.Addr()), w),
-	)
+	// The hardware goes before the model's name, so a long name cannot push
+	// it off the screen. The API's address is on the help screen.
+	top := []string{cut(m.header()+"  "+statusBadge(st)+"  "+hardware(st)+engineName(st.Engine), w)}
 	if m.dl != nil {
 		// A download started in the picker keeps running here.
 		pct := ""
@@ -234,10 +231,10 @@ func (m model) dashboardView() string {
 	if m.inputMode != "" {
 		bottom = m.inputView()
 	} else {
+		// The keys for the selected request are under it.
 		keys := []string{"f", "fix", "p", "polish", "ctrl+v", "paste"}
 		if selectedIndex(events, m.selectedID) >= 0 {
-			// The copy keys are next to the texts they copy.
-			keys = append(keys, "enter", "open", "w", "why", "e", "reuse")
+			keys = append(keys, "↑↓", "select", "enter", "open")
 		}
 		keys = append(keys, "m", "models")
 		if m.opt.Prompts != nil {
@@ -249,18 +246,23 @@ func (m model) dashboardView() string {
 	// Split the rest between the request list, the diff and the log.
 	rest := max(m.height-len(top)-len(bottom)-1, 9)
 	listRows := min(max(len(events), 1), max(rest/4, 3))
-	logRows := min(max(len(m.dashboardLogs()), 1), max(rest/6, 2))
-	diffRows := max(rest-listRows-logRows-4, 2)
+	logRows := 0
+	if n := len(m.dashboardLogs()); n > 0 {
+		logRows = min(n, max(rest/6, 2)) + 2 // and a blank line and the heading
+	}
+	diffRows := max(rest-listRows-logRows-2, 2)
 
-	mid := []string{boldStyle.Render("Recent requests")}
+	mid := []string{boldStyle.Render("Requests")}
 	if len(events) == 0 && m.clipNote != "" && m.inputMode == "" {
 		mid[0] = cut(mid[0]+"  "+m.clipNote, w) // otherwise it is next to the diff
 	}
 	mid = append(mid, m.eventList(events, listRows)...)
 	mid = append(mid, "")
 	mid = append(mid, m.diffView(events, diffRows)...)
-	mid = append(mid, "", boldStyle.Render("Log"))
-	mid = append(mid, m.logView(logRows)...)
+	if logRows > 0 {
+		mid = append(mid, "", boldStyle.Render("Problems"))
+		mid = append(mid, m.logView(logRows-2)...)
+	}
 
 	all := append(top, mid...)
 	if m.height > 0 {
@@ -273,6 +275,15 @@ func (m model) dashboardView() string {
 	return strings.Join(append(all, bottom...), "\n")
 }
 
+// engineName is the engine's name without "llama-server (…)" around the
+// model's file name.
+func engineName(name string) string {
+	if inner, ok := strings.CutPrefix(name, "llama-server ("); ok {
+		return strings.TrimSuffix(inner, ")")
+	}
+	return name
+}
+
 func statusBadge(st Status) string {
 	switch {
 	case st.Err != "":
@@ -281,14 +292,6 @@ func statusBadge(st Status) string {
 		return okStyle.Render("● ready")
 	}
 	return warnStyle.Render("● starting")
-}
-
-// copyKeys are the key bar's pairs for copying what request e gave.
-func copyKeys(e server.Event) []string {
-	if e.Rejected {
-		return []string{"a", "copy answer", "c", "original"}
-	}
-	return []string{"c", "copy"}
 }
 
 // linkLine shows the paste-a-link box on one line, with the end of a long
@@ -312,10 +315,6 @@ func (m model) eventList(events []server.Event, rows int) []string {
 	var out []string
 	for i := start; i < len(events) && len(out) < rows; i++ {
 		e := events[i]
-		speed := "          "
-		if e.TokensPerSec > 0 {
-			speed = fmt.Sprintf("%4.0f tok/s", e.TokensPerSec)
-		}
 		d := e.Duration
 		if e.Running {
 			d = time.Since(e.Start) // counts up with the ticks
@@ -324,7 +323,7 @@ func (m model) eventList(events []server.Event, rows int) []string {
 		if p := parent(events, i); p >= 0 {
 			summary = dimStyle.Render("← "+events[p].ID+"  ") + summary
 		}
-		line := fmt.Sprintf("%s  %-4s %-8s %7s %s  %s", e.Start.Format("15:04:05"), e.ID, e.Mode, seconds(d), speed, summary)
+		line := fmt.Sprintf("%s  %-4s %-8s %7s  %s", e.Start.Format("15:04:05"), e.ID, e.Mode, seconds(d), summary)
 		if i == sel {
 			out = append(out, cut(cursorStyle.Render("▸ ")+line, m.width))
 		} else {
@@ -359,19 +358,23 @@ func (m model) diffView(events []server.Event, rows int) []string {
 	if sel < 0 {
 		return nil
 	}
-	out := m.eventDiff(events, sel, rows)
-	if m.clipNote != "" && m.inputMode == "" {
-		out[0] = cut(out[0]+"  "+m.clipNote, m.width)
+	keys := actionKeys(events[sel])
+	if keys == nil {
+		return m.eventDiff(events, sel, rows)
 	}
-	return out
+	out := m.eventDiff(events, sel, rows-2)
+	action := "  " + keyBar(m.width-2, keys...)
+	if m.clipNote != "" && m.inputMode == "" {
+		action = cut("  "+m.clipNote, m.width)
+	}
+	return append(out, "", action)
 }
 
 // eventDiff shows the texts of request events[i] in at most rows lines, or
-// all of them with unlimited rows.
+// all of them with unlimited rows. The dashboard adds the keys for it
+// (actionLine); the full view has them in its key bar.
 func (m model) eventDiff(events []server.Event, i, rows int) []string {
 	e := events[i]
-	out := []string{boldStyle.Render("Changes in " + e.ID)}
-	rows-- // the heading above
 	from, chainWarning := chainNote(events, i)
 	original := "Original"
 	if from != "" {
@@ -384,29 +387,36 @@ func (m model) eventDiff(events []server.Event, i, rows int) []string {
 	case engine.ModePolish:
 		label = "Polished"
 	}
+	head := boldStyle.Render(e.ID) + dimStyle.Render("  "+string(e.Mode))
+	if to := corrected(e); to != "" {
+		head += dimStyle.Render("  ·  ") + measures(e.Input, to)
+	}
+	out := []string{cut(head, m.width)}
+	rows-- // the heading
+	note := func(st lipgloss.Style, s string) {
+		out = append(out, cut("  "+st.Render(s), m.width))
+		rows--
+	}
 	switch {
 	case e.Running:
-		out = append(out, cut("  "+warnStyle.Render("The model is working on it…"), m.width))
-		return append(out, m.block(original, e.Input, rows-1)...)
+		note(warnStyle, "The model is working on it…")
+		return append(out, m.block(original, e.Input, rows)...)
 	case e.Err != nil:
-		out = append(out, cut("  "+errStyle.Render(e.Err.Error()), m.width))
-		return append(out, m.block("Original (kept)", e.Input, rows-1)...)
+		note(errStyle, e.Err.Error())
+		return append(out, m.block("Original (kept)", e.Input, rows)...)
 	case e.Rejected:
 		chunks := textdiff.Words(e.Input, e.RejectedAnswer)
-		out = append(out, cut("  "+warnStyle.Render("The answer "+e.RejectReason+", which fix mode does not allow, so the original was kept."), m.width))
-		return append(out, m.blocks(rows-1,
-			withKey(m.block("Original (kept)", renderSide(chunks, textdiff.Delete), 0), "c"),
-			withKey(m.block("Answer (not used)", renderSide(chunks, textdiff.Insert), 0), "a"),
-			adjustBlock(e.Input, e.RejectedAnswer),
+		note(warnStyle, "The answer "+e.RejectReason+", which fix mode does not allow, so the original was kept.")
+		return append(out, m.blocks(rows,
+			m.block("Original (kept)", renderSide(chunks, textdiff.Delete), 0),
+			m.block("Answer (not used)", renderSide(chunks, textdiff.Insert), 0),
 			m.explainBlock(e))...)
 	}
 	if e.Warning != "" {
-		out = append(out, cut("  "+warnStyle.Render("Check the result: "+e.Warning+"."), m.width))
-		rows--
+		note(warnStyle, "Check the result: "+e.Warning+".")
 	}
 	if chainWarning != "" {
-		out = append(out, cut("  "+warnStyle.Render(chainWarning), m.width))
-		rows--
+		note(warnStyle, chainWarning)
 	}
 	chunks := textdiff.Words(e.Input, e.Output)
 	var reasoning []string
@@ -415,20 +425,43 @@ func (m model) eventDiff(events []server.Event, i, rows int) []string {
 	}
 	return append(out, m.blocks(rows,
 		m.block(original, renderSide(chunks, textdiff.Delete), 0),
-		withKey(m.block(label, renderSide(chunks, textdiff.Insert), 0), "c"),
-		adjustBlock(e.Input, e.Output),
+		m.block(label, renderSide(chunks, textdiff.Insert), 0),
 		m.explainBlock(e),
 		reasoning)...)
+}
+
+// measures shows the length and the tone of a change, for the heading:
+// "23 → 18 words  casual ━○●━━━━ formal".
+func measures(before, after string) string {
+	wb, wa := textdiff.WordCount(before), textdiff.WordCount(after)
+	length := fmt.Sprintf("%d words", wa)
+	if wb != wa {
+		length = fmt.Sprintf("%d → %d words", wb, wa)
+	}
+	return dimStyle.Render(length+"  ·  casual ") + toneTrack(textdiff.Tone(before), textdiff.Tone(after)) + dimStyle.Render(" formal")
+}
+
+// actionKeys are the keys for request e, as key bar pairs.
+func actionKeys(e server.Event) []string {
+	switch {
+	case e.Running:
+		return nil
+	case e.Err != nil:
+		return []string{"e", "edit"}
+	case e.Rejected:
+		return []string{"a", "copy answer", "c", "copy original", "w", "why", "s", "shorter", "g", "friendlier", "t", "formal", "e", "edit"}
+	case corrected(e) == "":
+		return []string{"c", "copy", "s", "shorter", "g", "friendlier", "t", "formal", "e", "edit"}
+	}
+	return []string{"c", "copy", "w", "why", "s", "shorter", "g", "friendlier", "t", "formal", "e", "edit"}
 }
 
 // explainBlock is the model's explanation of e's changes, or nil before w.
 func (m model) explainBlock(e server.Event) []string {
 	x := m.explains[e.ID]
 	switch {
-	case x == nil && corrected(e) == "":
-		return nil
 	case x == nil:
-		return []string{"  " + keyStyle.Render(" w ") + " " + dimStyle.Render("why: the model explains each change")}
+		return nil
 	case x.err != nil:
 		return m.block("Why", errStyle.Render(x.err.Error())+dimStyle.Render("  (w tries again)"), 0)
 	case x.text == "":
@@ -475,12 +508,6 @@ func cutBlock(b []string, rows int) []string {
 	return append(b[:rows-1:rows-1], "    "+dimStyle.Render(fmt.Sprintf("… %d more lines (enter shows all)", len(b)-rows+1)))
 }
 
-// withKey puts the key that copies a block's text next to its label.
-func withKey(block []string, key string) []string {
-	block[0] += "  " + keyStyle.Render(" "+key+" ") + " copy"
-	return block
-}
-
 // block shows a label and a wrapped, indented text. With rows over 0, it has
 // at most rows lines.
 func (m model) block(label, text string, rows int) []string {
@@ -495,10 +522,10 @@ func (m model) block(label, text string, rows int) []string {
 	return out
 }
 
-// dashboardLogs are the log lines worth the room: the list of requests shows
-// how each one went, unless it failed.
+// dashboardLogs are the log lines worth the room: problems. The header shows
+// the engine's state, and the list how each request went.
 func (m model) dashboardLogs() []LogLine {
-	return slices.DeleteFunc(m.opt.State.Logs(), func(l LogLine) bool { return l.Request && !l.Err })
+	return slices.DeleteFunc(m.opt.State.Logs(), func(l LogLine) bool { return !l.Err })
 }
 
 func (m model) logView(rows int) []string {
@@ -556,11 +583,17 @@ func (m model) detailLines() (top string, lines []string, rows int) {
 		d = time.Since(e.Start)
 	}
 	summary := eventSummary(e)
+	if e.TokensPerSec > 0 {
+		summary = fmt.Sprintf("%.0f tok/s  ", e.TokensPerSec) + summary
+	}
 	if m.clipNote != "" {
 		summary = m.clipNote
 	}
 	top = cut(m.header()+"  "+boldStyle.Render("Request "+e.ID)+dimStyle.Render(fmt.Sprintf("  %s  %s  %s  ", e.Mode, e.Start.Format("15:04:05"), seconds(d)))+summary, m.width)
 	lines = m.eventDiff(events, i, unlimited)[1:] // the heading is in top
+	if e.Input != "" && corrected(e) != "" {
+		lines = append([]string{"  " + measures(e.Input, corrected(e)), ""}, lines...)
+	}
 	var wrapped []string
 	for _, l := range lines {
 		wrapped = append(wrapped, cut(l, m.width))
@@ -589,9 +622,9 @@ func (m model) detailView() string {
 			out = append(out, "")
 		}
 	}
-	keys := []string{"↑↓", "scroll", "pgup pgdn", "page"}
+	keys := []string{"↑↓", "scroll"}
 	if events := m.opt.State.Events(); selectedIndex(events, m.detailID) >= 0 {
-		keys = append(keys, copyKeys(events[selectedIndex(events, m.detailID)])...)
+		keys = append(keys, actionKeys(events[selectedIndex(events, m.detailID)])...)
 	}
-	return strings.Join(append(out, keyBar(m.width, append(keys, "w", "why", "e", "reuse", "esc", "back")...)), "\n")
+	return strings.Join(append(out, keyBar(m.width, append(keys, "esc", "back")...)), "\n")
 }

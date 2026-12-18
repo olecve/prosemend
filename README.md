@@ -135,16 +135,19 @@ when you delete the file.
 
 ## Dashboard
 
-- **Header:** the second line starts with where the model runs and the RAM `llama-server` uses, like
-  `GPU 35/35 layers  RAM 2.61 GB`, from the line `llama-server` prints while loading. `CPU only` (in yellow, also in the log) means it found no usable GPU and
+- **Header:** one line: the state, where the model runs and the RAM `llama-server` uses, like
+  `GPU 35/35 layers  RAM 2.61 GB`, from the line `llama-server` prints while loading, then the model. `CPU only` (in yellow) means it found no usable GPU and
   is slow; on Windows, update the GPU driver. Some `llama-server` builds do not print that line; then only the RAM shows.
-  When `llama-server` stops by itself, the header says so: `m`, then `enter`, starts it again.
-- **Recent requests:** each request shows as `running…` from the moment it arrives (from `f`/`p` or the Quick
-  Action), with its time counting up, then the result, the time and the generation speed in tokens per second, as
-  `llama-server` reports it.
-- **Changes:** the original with removed words in red and struck through, the fixed text with added words in green
-  and underlined, and, for a
-  reasoning model (one that thinks before it answers), its reasoning. Gemma and Llama models answer directly and
+  When `llama-server` stops by itself, the header says so: `m`, then `enter`, starts it again. The API's address is
+  on the help screen (`?`).
+- **Requests:** each request shows as `running…` from the moment it arrives (from `f`/`p` or the Quick
+  Action), with its time counting up, then the time and what changed. The full view adds the generation speed in
+  tokens per second, as `llama-server` reports it.
+- **The selected request:** a heading with its mode, its length in words and its tone, then the original with
+  removed words in red and struck through, the fixed text with added words in green and underlined, and, for a
+  reasoning model (one that thinks before it answers), its reasoning. Under it is one line with the keys for it:
+  `c copy  w why  s shorter  g friendlier  t formal  e edit`; the bar at the bottom has the keys for the whole
+  dashboard. Gemma and Llama models answer directly and
   give none. Like the texts, the reasoning is only shown, never logged. A long text is cut to fit; `enter` opens
   the selected request in full, to scroll with `↑↓`, `pgup`/`pgdn` and `home`/`end`, and `esc` goes back.
 
@@ -160,22 +163,22 @@ when you delete the file.
 - **Copying the result:** `c` on the dashboard or in the full view copies the selected request's result with its own
   line breaks. Selecting it with the mouse would also copy the line breaks and spaces that the window adds. When `fix`
   kept the original, `c` copies the original and `a` copies the answer it did not use.
-- **Log:** engine events and errors. How each request went is in the list above, so the log leaves that out; `-plain`
-  prints all of it.
-- **Learning from your mistakes:** under each result, `w` (why) asks the model to explain each change in a line: what was
+- **Problems:** a section at the bottom lists the latest errors, like a model that did not load. It is hidden when
+  there are none. `-plain` prints the whole log, with the engine's events and how each request went.
+- **Learning from your mistakes:** `w` (why) asks the model to explain each change in a line: what was
   wrong and the rule, like `"has" → "have": With "I", "you", "we" and "they", use "have".` prosemend lists the
   changes itself, so the model explains only what really changed. It takes a few seconds. Small models are often right
   but not always: in a try with 8 texts, Gemma 3 4B and Llama 3.2 3B each got a line or two wrong, like a rule
   turned around. Check a rule that surprises you. For a refused `fix`, it explains the answer that was not used.
-- **Adjusting a result:** under each result, `s` makes it shorter, `g` friendlier and `t` more formal. Each sends the
+- **Adjusting a result:** `s` makes it shorter, `g` friendlier and `t` more formal. Each sends the
   result through `shorten`, `friendly` or `formal` as a new request, shown as `r4 ← r3`, so you can go step by step
   and compare. The warnings of a step compare it with your own text at the start, so a fact lost over several steps
-  still shows. Two gauges show where the result stands: its length in words, and its tone on a line from casual to
+  still shows. The heading shows where the result stands: its length in words, and its tone on a line from casual to
   formal (`○` before, `●` now). The tone is a rough count of slang, contractions, `!` and formal phrases like
   "kindly" or "regards", so it often does not move for a short message. Read the text, not the gauge. Steps are
   separate requests, not sliders: the models in this README follow "shorter" or "more formal", but not "a bit" or
   "much" ([ADR 0016](docs/adr/0016-adjust-a-result-in-steps-instead-of-sliders.md)).
-- **Using a text again:** `e` puts the selected request's original text back in the box, to try another mode or change it.
+- **Editing a text again:** `e` puts the selected request's original text back in the box, to try another mode or change it.
 - **Switching models:** the running model stops before the new one loads, as both may not fit in memory. If the new
   one fails to load, the log says why and prosemend goes back to the model that worked.
 - **Last model:** the picker opens on the model that loaded last time, so `enter` starts it. prosemend keeps its name

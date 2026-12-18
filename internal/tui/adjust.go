@@ -63,27 +63,6 @@ func (m model) adjust(id string, mode engine.Mode) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// adjustBlock shows the result's length and tone, as gauges with the keys
-// that move them. Before is the text the request started from.
-func adjustBlock(before, after string) []string {
-	wb, wa := textdiff.WordCount(before), textdiff.WordCount(after)
-	length := fmt.Sprintf("%d words", wa)
-	if wb != wa && wb > 0 {
-		length = fmt.Sprintf("%d → %d words (%+d%%)", wb, wa, (wa-wb)*100/wb)
-	}
-	track := toneTrack(textdiff.Tone(before), textdiff.Tone(after))
-	pad := func(s string) string { return s + strings.Repeat(" ", max(30-len([]rune(s)), 2)) }
-	k := func(key, label string) string { return keyStyle.Render(" "+key+" ") + " " + label }
-	return []string{
-		"  " + dimStyle.Render("length  ") + pad(length) + k("s", "shorter"),
-		"  " + dimStyle.Render("tone    ") + dimStyle.Render("casual ") + track + dimStyle.Render(" formal") +
-			strings.Repeat(" ", 30-ToneWidth-14) + k("g", "friendlier") + "   " + k("t", "more formal"),
-	}
-}
-
-// ToneWidth is the width of a toneTrack.
-const ToneWidth = textdiff.ToneSteps
-
 // toneTrack draws the tone as a slider: ● where the text is now, ○ where it
 // was before, when that is somewhere else.
 func toneTrack(before, after int) string {
