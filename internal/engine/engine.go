@@ -28,6 +28,8 @@ const (
 	ModeSimplify Mode = "simplify"
 	// ModeFormal uses a polite, professional tone.
 	ModeFormal Mode = "formal"
+	// ModeFriendly uses a warm, casual tone for a chat with a colleague.
+	ModeFriendly Mode = "friendly"
 )
 
 // ModeExplain explains the changes between a text and its correction, so
@@ -37,7 +39,7 @@ const ModeExplain Mode = "explain"
 
 // BuiltinModes are the modes with a built-in prompt. Users add their own
 // with prompt files (PromptFiles.Modes).
-var BuiltinModes = []Mode{ModeFix, ModeNatural, ModePolish, ModeShorten, ModeSimplify, ModeFormal}
+var BuiltinModes = []Mode{ModeFix, ModeNatural, ModePolish, ModeShorten, ModeSimplify, ModeFormal, ModeFriendly}
 
 // Builtin reports whether m has a built-in prompt.
 func (m Mode) Builtin() bool { return slices.Contains(BuiltinModes, m) }

@@ -21,6 +21,8 @@ func TestProblems(t *testing.T) {
 		{engine.ModeFormal, "can u send it asap", "Can u send it asap?", []string{"not more formal"}},
 		{engine.ModeShorten, "I just wanted to let you know that the report is finished now", "I just wanted to let you know that the report is finished now.", []string{"not shorter"}},
 		{engine.ModePolish, "we pay 1200", "We pay $1200.", []string{"a currency sign changed"}},
+		{engine.ModeFriendly, "Please send the file.", "I would like to kindly ask you to send the file. Thank you!", []string{"added a sign-off", "more formal, not friendlier", `added "!" or emoji`}},
+		{engine.ModeFriendly, "Please send the file by Friday.", "Could you send me the file by Friday? Thanks.", nil},
 	} {
 		if got := Problems(c.mode, c.in, c.out); !slices.Equal(got, c.want) {
 			t.Errorf("%s %q → %q: %q, want %q", c.mode, c.in, c.out, got, c.want)

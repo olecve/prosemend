@@ -212,3 +212,20 @@ func TestEdits(t *testing.T) {
 		t.Errorf("no change: %q", got)
 	}
 }
+
+func TestTone(t *testing.T) {
+	casual := "hey can u send it asap, i can't find it lol"
+	formal := "I would like to kindly ask you to send it as soon as possible."
+	if a, b := Tone(casual), Tone(formal); a >= ToneSteps/2 || b <= ToneSteps/2 {
+		t.Errorf("Tone(casual) = %d, Tone(formal) = %d", a, b)
+	}
+	if got := Tone("The report is in the shared folder."); got != ToneSteps/2 {
+		t.Errorf("neutral text: %d", got)
+	}
+	if got := Tone(strings.Repeat("lol ", 20)); got != 0 {
+		t.Errorf("very casual: %d", got)
+	}
+	if Informal("great 🎉") != 1 || WordCount("it's two words") != 3 {
+		t.Error("Informal or WordCount")
+	}
+}

@@ -116,6 +116,7 @@ hotkey is macOS only; `prosemend.exe fix` works from scripts and other hotkey to
 | `shorten` | `POST /shorten` | Says the same in fewer words. |
 | `simplify` | `POST /simplify` | Plain words and short sentences. |
 | `formal` | `POST /formal` | A polite, professional tone for work email. |
+| `friendly` | `POST /friendly` | A warm, casual tone, as in a chat with a colleague. Adds no greeting, thanks, `!` or emoji. |
 
 Every mode but `fix` may change your wording on purpose, so you always get the answer. prosemend compares it with your text and warns
 when a number, a currency sign, AM or PM, a "not" or the language is not the same. It cannot notice every lost fact, so
@@ -166,6 +167,14 @@ when you delete the file.
   changes itself, so the model explains only what really changed. It takes a few seconds. Small models are often right
   but not always: in a try with 8 texts, Gemma 3 4B and Llama 3.2 3B each got a line or two wrong, like a rule
   turned around. Check a rule that surprises you. For a refused `fix`, it explains the answer that was not used.
+- **Adjusting a result:** under each result, `s` makes it shorter, `g` friendlier and `t` more formal. Each sends the
+  result through `shorten`, `friendly` or `formal` as a new request, shown as `r4 ← r3`, so you can go step by step
+  and compare. The warnings of a step compare it with your own text at the start, so a fact lost over several steps
+  still shows. Two gauges show where the result stands: its length in words, and its tone on a line from casual to
+  formal (`○` before, `●` now). The tone is a rough count of slang, contractions, `!` and formal phrases like
+  "kindly" or "regards", so it often does not move for a short message. Read the text, not the gauge. Steps are
+  separate requests, not sliders: the models in this README follow "shorter" or "more formal", but not "a bit" or
+  "much" ([ADR 0016](docs/adr/0016-adjust-a-result-in-steps-instead-of-sliders.md)).
 - **Using a text again:** `e` puts the selected request's original text back in the box, to try another mode or change it.
 - **Switching models:** the running model stops before the new one loads, as both may not fit in memory. If the new
   one fails to load, the log says why and prosemend goes back to the model that worked.

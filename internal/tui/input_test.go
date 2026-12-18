@@ -155,11 +155,11 @@ func TestTabSwitchesTheMode(t *testing.T) {
 	m, f := openBox(t, "hi")
 	m.opt.Prompts = &engine.PromptFiles{Fix: filepath.Join(dir, "prompt-fix.md"), Polish: filepath.Join(dir, "prompt-polish.md")}
 	m = send(m, key("esc"), key("p"), key("tab"))
-	if s := screenText(m); !strings.Contains(s, "fix  natural  polish  [shorten]  simplify  formal  email") {
+	if s := screenText(m); !strings.Contains(s, "fix  natural  polish  [shorten]  simplify  formal  friendly  email") {
 		t.Errorf("modes not shown:\n%s", s)
 	}
 	// A narrow window keeps the current mode in view.
-	m = send(m, tea.WindowSizeMsg{Width: 30, Height: 30}, key("tab"), key("tab"), key("tab"))
+	m = send(m, tea.WindowSizeMsg{Width: 30, Height: 30}, key("tab"), key("tab"), key("tab"), key("tab"))
 	if s := screenText(m); !strings.Contains(s, "[email]") {
 		t.Errorf("current mode not in view:\n%s", s)
 	}

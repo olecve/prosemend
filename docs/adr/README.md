@@ -19,3 +19,4 @@ Format: [MADR 4.0](https://adr.github.io/madr/). Copy [template.md](template.md)
 | [0013](0013-more-rewrite-modes-and-modes-from-prompt-files.md) | More Rewrite Modes, and Modes from Prompt Files | Accepted | 2026-12-16 |
 | [0014](0014-count-grammar-forms-as-half-a-change-in-fix-mode.md) | Count Grammar Forms as Half a Change in Fix Mode | Accepted | 2026-12-16 |
 | [0015](0015-explain-changes-on-request-with-a-list-of-changes.md) | Explain Changes on Request, with a List of Changes | Accepted | 2026-12-18 |
+| [0016](0016-adjust-a-result-in-steps-instead-of-sliders.md) | Adjust a Result in Steps Instead of Sliders | Accepted | 2026-12-18 |

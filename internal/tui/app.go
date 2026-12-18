@@ -418,6 +418,8 @@ func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.copyAnswer(m.selectedID)
 	case "w":
 		return m.explain(m.selectedID)
+	case "s", "g", "t":
+		return m.adjust(m.selectedID, adjustKeys[msg.String()])
 	case "e":
 		m.reuse(m.selectedID)
 	case "ctrl+v", "super+v":
@@ -458,6 +460,8 @@ func (m model) detailKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.copyAnswer(m.detailID)
 	case "w":
 		return m.explain(m.detailID)
+	case "s", "g", "t":
+		return m.adjust(m.detailID, adjustKeys[msg.String()])
 	case "e":
 		m.reuse(m.detailID)
 		return m, nil
@@ -473,7 +477,7 @@ func (m model) detailKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.detailScroll = max(m.detailScroll-rows, 0)
 	case "pgdown", "space", " ":
 		m.detailScroll = min(m.detailScroll+rows, end)
-	case "home", "g":
+	case "home":
 		m.detailScroll = 0
 	case "end", "G":
 		m.detailScroll = end

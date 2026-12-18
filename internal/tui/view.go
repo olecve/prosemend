@@ -320,7 +320,11 @@ func (m model) eventList(events []server.Event, rows int) []string {
 		if e.Running {
 			d = time.Since(e.Start) // counts up with the ticks
 		}
-		line := fmt.Sprintf("%s  %-4s %-8s %7s %s  %s", e.Start.Format("15:04:05"), e.ID, e.Mode, seconds(d), speed, eventSummary(e))
+		summary := eventSummary(e)
+		if p := parent(events, i); p >= 0 {
+			summary = dimStyle.Render("← "+events[p].ID+"  ") + summary
+		}
+		line := fmt.Sprintf("%s  %-4s %-8s %7s %s  %s", e.Start.Format("15:04:05"), e.ID, e.Mode, seconds(d), speed, summary)
 		if i == sel {
 			out = append(out, cut(cursorStyle.Render("▸ ")+line, m.width))
 		} else {
@@ -355,18 +359,24 @@ func (m model) diffView(events []server.Event, rows int) []string {
 	if sel < 0 {
 		return nil
 	}
-	out := m.eventDiff(events[sel], rows)
+	out := m.eventDiff(events, sel, rows)
 	if m.clipNote != "" && m.inputMode == "" {
 		out[0] = cut(out[0]+"  "+m.clipNote, m.width)
 	}
 	return out
 }
 
-// eventDiff shows a request's texts in at most rows lines, or all of them
-// with unlimited rows.
-func (m model) eventDiff(e server.Event, rows int) []string {
+// eventDiff shows the texts of request events[i] in at most rows lines, or
+// all of them with unlimited rows.
+func (m model) eventDiff(events []server.Event, i, rows int) []string {
+	e := events[i]
 	out := []string{boldStyle.Render("Changes in " + e.ID)}
 	rows-- // the heading above
+	from, chainWarning := chainNote(events, i)
+	original := "Original"
+	if from != "" {
+		original = "The result of " + from
+	}
 	label := "Result"
 	switch e.Mode {
 	case engine.ModeFix, engine.ModeNatural:
@@ -377,7 +387,7 @@ func (m model) eventDiff(e server.Event, rows int) []string {
 	switch {
 	case e.Running:
 		out = append(out, cut("  "+warnStyle.Render("The model is working on it…"), m.width))
-		return append(out, m.block("Original", e.Input, rows-1)...)
+		return append(out, m.block(original, e.Input, rows-1)...)
 	case e.Err != nil:
 		out = append(out, cut("  "+errStyle.Render(e.Err.Error()), m.width))
 		return append(out, m.block("Original (kept)", e.Input, rows-1)...)
@@ -387,10 +397,15 @@ func (m model) eventDiff(e server.Event, rows int) []string {
 		return append(out, m.blocks(rows-1,
 			withKey(m.block("Original (kept)", renderSide(chunks, textdiff.Delete), 0), "c"),
 			withKey(m.block("Answer (not used)", renderSide(chunks, textdiff.Insert), 0), "a"),
+			adjustBlock(e.Input, e.RejectedAnswer),
 			m.explainBlock(e))...)
 	}
 	if e.Warning != "" {
 		out = append(out, cut("  "+warnStyle.Render("Check the result: "+e.Warning+"."), m.width))
+		rows--
+	}
+	if chainWarning != "" {
+		out = append(out, cut("  "+warnStyle.Render(chainWarning), m.width))
 		rows--
 	}
 	chunks := textdiff.Words(e.Input, e.Output)
@@ -399,8 +414,9 @@ func (m model) eventDiff(e server.Event, rows int) []string {
 		reasoning = m.block("Model's reasoning", dimStyle.Render(e.Reasoning), 0)
 	}
 	return append(out, m.blocks(rows,
-		m.block("Original", renderSide(chunks, textdiff.Delete), 0),
+		m.block(original, renderSide(chunks, textdiff.Delete), 0),
 		withKey(m.block(label, renderSide(chunks, textdiff.Insert), 0), "c"),
+		adjustBlock(e.Input, e.Output),
 		m.explainBlock(e),
 		reasoning)...)
 }
@@ -544,7 +560,7 @@ func (m model) detailLines() (top string, lines []string, rows int) {
 		summary = m.clipNote
 	}
 	top = cut(m.header()+"  "+boldStyle.Render("Request "+e.ID)+dimStyle.Render(fmt.Sprintf("  %s  %s  %s  ", e.Mode, e.Start.Format("15:04:05"), seconds(d)))+summary, m.width)
-	lines = m.eventDiff(e, unlimited)[1:] // the heading is in top
+	lines = m.eventDiff(events, i, unlimited)[1:] // the heading is in top
 	var wrapped []string
 	for _, l := range lines {
 		wrapped = append(wrapped, cut(l, m.width))

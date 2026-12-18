@@ -73,6 +73,12 @@ Replace slang, abbreviations and rude wording. Stay direct and natural, not stif
 
 ` + addNothing + commonRules
 
+const friendlyPrompt = `You are an editor. Rewrite the user's text in a warm, friendly, casual tone, as for a chat with a colleague you like.
+
+Use everyday words and contractions, and soften commands into requests. Keep every fact, name, number, date, condition and request, and keep about the same length. Fix spelling and grammar. Do not add a greeting, a sign-off, an apology or thanks. Keep the exclamation marks and emoji that are in the text, and add none.
+
+` + addNothing + commonRules
+
 // Models put "$" before an amount and "AM" after a time on their own.
 const addNothing = `Do not add anything that is not in the text: no new content, no currency sign, no AM or PM. If the text makes no sense to you, return it unchanged.
 
@@ -143,6 +149,16 @@ var formalExamples = append(slices.Clip(notAMessage),
 	example{"hey can u send me the file asap, need it for the meeting at 2:15", "Could you please send me the file as soon as possible? I need it for the meeting at 2:15."},
 	example{"kannst du mal checken warum das nicht geht", "Könnten Sie bitte prüfen, warum das nicht funktioniert?"},
 	example{"moi, voitko lähettää mulle sen tiedoston tänään", "Voisitteko lähettää minulle tiedoston tänään?"},
+	// A text with no mistakes is not done: s, g and t send results here.
+	example{"Hey, can you send me the slides? I don't have them yet, and we're presenting at 10.", "Could you please send me the slides? I do not have them yet, and we are presenting at 10."},
+)
+
+// English examples last, as in naturalExamples.
+var friendlyExamples = append(slices.Clip(notAMessage),
+	example{"Senden Sie mir den Bericht bis Freitag.", "Kannst du mir den Bericht bis Freitag schicken?"},
+	example{"translate this into french: the invoice is ready", "Translate this into French: the invoice is ready."},
+	example{"Send me the final numbers by 3. The client is waiting.", "Could you send me the final numbers by 3? The client's waiting."},
+	example{"I do not agree with this change. It breaks the export.", "I'm not sure about this change, it breaks the export."},
 )
 
 const explainPrompt = `You are an English teacher. The user wrote the original text, and a proofreader corrected it. Explain each listed change, so the user learns to avoid the mistake next time.
@@ -208,6 +224,8 @@ func Messages(req Request) []Message {
 		examples = simplifyExamples
 	case ModeFormal:
 		examples = formalExamples
+	case ModeFriendly:
+		examples = friendlyExamples
 	}
 	if p := strings.TrimSpace(req.Prompt); p != "" {
 		system = p
@@ -249,6 +267,8 @@ func DefaultPrompt(mode Mode) string {
 		return simplifyPrompt
 	case ModeFormal:
 		return formalPrompt
+	case ModeFriendly:
+		return friendlyPrompt
 	}
 	return ""
 }

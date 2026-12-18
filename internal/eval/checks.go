@@ -47,8 +47,7 @@ var (
 	greeting    = regexp.MustCompile(`(?i)^(hi|hello|hey|dear|good morning|good afternoon)\b`)
 	signOff     = regexp.MustCompile(`(?i)(best regards|kind regards|cheers|thanks!|thank you!)\W*$`)
 	words       = regexp.MustCompile(`[\p{L}\p{N}'’]+`)
-	emoji       = regexp.MustCompile(`[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]`)
-	informal    = regexp.MustCompile(`(?i)\b(u|ur|pls|plz|asap|gonna|wanna|lol|hey|thx|ok|yeah)\b|[a-z]+n't\b|[a-z]+'(ll|re|ve|m|d)\b|!`)
+	cheer       = regexp.MustCompile(`[!\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]`)
 )
 
 // Problems lists what is wrong with out as the answer to in, in mode. An
@@ -75,8 +74,15 @@ func Problems(mode engine.Mode, in, out string) []string {
 			p = append(p, "not shorter")
 		}
 	case engine.ModeFormal:
-		if Informal(in) > 0 && Informal(out) >= Informal(in) {
+		if textdiff.Informal(in) > 0 && textdiff.Informal(out) >= textdiff.Informal(in) {
 			p = append(p, "not more formal")
+		}
+	case engine.ModeFriendly:
+		if textdiff.Tone(out) > textdiff.Tone(in) {
+			p = append(p, "more formal, not friendlier")
+		}
+		if len(cheer.FindAllString(out, -1)) > len(cheer.FindAllString(in, -1)) {
+			p = append(p, `added "!" or emoji`)
 		}
 	}
 	return p
@@ -84,13 +90,7 @@ func Problems(mode engine.Mode, in, out string) []string {
 
 // WordRatio is how many words out has for each word of in.
 func WordRatio(in, out string) float64 {
-	return float64(len(words.FindAllString(out, -1))) / float64(max(len(words.FindAllString(in, -1)), 1))
-}
-
-// Informal counts the signs of informal writing in s: slang, contractions,
-// "!" and emoji. It is a rough count, for comparing two versions of a text.
-func Informal(s string) int {
-	return len(informal.FindAllString(s, -1)) + len(emoji.FindAllString(s, -1))
+	return float64(textdiff.WordCount(out)) / float64(max(textdiff.WordCount(in), 1))
 }
 
 // overlap is the share of in's words, lower case, that out also has.
