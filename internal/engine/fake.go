@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -38,6 +39,13 @@ func (f Fake) Correct(ctx context.Context, req Request) (Answer, error) {
 		case <-ctx.Done():
 			return Answer{}, ctx.Err()
 		}
+	}
+	if req.Mode == ModeExplain {
+		var lines []string
+		for _, c := range req.Changes {
+			lines = append(lines, "- "+c+": a spelling mistake.")
+		}
+		return Answer{Text: strings.Join(lines, "\n")}, nil
 	}
 	return Answer{Text: f.fix(req.Text)}, nil
 }

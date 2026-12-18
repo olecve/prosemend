@@ -97,12 +97,13 @@ type model struct {
 	inputMode  engine.Mode   // the try-it box is open while this is set
 	inputModes []engine.Mode // what tab goes through in the box
 	input      textarea.Model
-	shiftEnter bool        // the terminal tells shift+enter from enter
-	draft      string      // the text of a box closed with esc, for the next one
-	inputStart string      // the text the box opened with
-	lastMode   engine.Mode // what was sent last; a paste on the dashboard opens the box with it
-	help       bool        // the help screen is open
-	clipNote   string      // the last copy or paste result, until the next key
+	shiftEnter bool                    // the terminal tells shift+enter from enter
+	draft      string                  // the text of a box closed with esc, for the next one
+	inputStart string                  // the text the box opened with
+	lastMode   engine.Mode             // what was sent last; a paste on the dashboard opens the box with it
+	explains   map[string]*explanation // by request ID; only in memory, like the texts
+	help       bool                    // the help screen is open
+	clipNote   string                  // the last copy or paste result, until the next key
 
 	// full view of one request, open while detailID is set
 	detailID     string
@@ -143,7 +144,7 @@ func tick() tea.Cmd {
 }
 
 func newModel(opt Options) model {
-	m := model{opt: opt, follow: true, lastMode: engine.ModeFix}
+	m := model{opt: opt, follow: true, lastMode: engine.ModeFix, explains: map[string]*explanation{}}
 	m.rescan("")
 	if opt.Start != nil {
 		if err := opt.Backend.Start(*opt.Start); err != nil {
@@ -269,6 +270,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.clipNote = okStyle.Render(msg.note)
 		if msg.err != nil {
 			m.clipNote = errStyle.Render("cannot copy: " + msg.err.Error())
+		}
+	case explainedMsg:
+		m.explains[msg.id] = &explanation{text: msg.text, err: msg.err}
+		if msg.err != nil {
+			m.opt.State.Errorf("%s explain failed: %v", msg.id, msg.err)
+		} else {
+			m.opt.State.Logf("%s explained: %s", msg.id, seconds(msg.took))
 		}
 	case pasteFailedMsg:
 		m.clipNote = errStyle.Render("cannot paste: " + msg.err.Error())
@@ -408,6 +416,8 @@ func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.copyResult(m.selectedID)
 	case "a":
 		return m.copyAnswer(m.selectedID)
+	case "w":
+		return m.explain(m.selectedID)
 	case "e":
 		m.reuse(m.selectedID)
 	case "ctrl+v", "super+v":
@@ -446,6 +456,8 @@ func (m model) detailKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.copyResult(m.detailID)
 	case "a":
 		return m.copyAnswer(m.detailID)
+	case "w":
+		return m.explain(m.detailID)
 	case "e":
 		m.reuse(m.detailID)
 		return m, nil

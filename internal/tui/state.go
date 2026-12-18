@@ -38,6 +38,9 @@ type Backend interface {
 	// Try sends text through the API, like the Quick Action does. The
 	// result arrives as an Event in State.
 	Try(mode engine.Mode, text string)
+	// Explain asks the engine why each change from text to corrected was
+	// made. It waits for the answer.
+	Explain(text, corrected string) (string, error)
 }
 
 // Status is the engine's state, for the dashboard header.

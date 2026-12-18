@@ -192,3 +192,23 @@ func TestSameWordForm(t *testing.T) {
 		}
 	}
 }
+
+func TestEdits(t *testing.T) {
+	got := Edits("i has question about  invoice\nthanks", "I have a question about the invoice.\n\nThanks")
+	want := []string{`"i" → "I"`, `"has" → "have"`, `added "a"`, `added "the"`, `"thanks" → ". Thanks"`}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("Edits = %q\nwant    %q", got, want)
+	}
+	// A rewritten phrase is one change, and the typo fixes around it stay apart.
+	got = Edits("i think there is some numbers which doesnt look right", "I think some of the numbers don't look right.")
+	want = []string{`"i" → "I"`, `"there is some numbers which doesnt" → "some of the numbers don't"`, `added "."`}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("Edits = %q\nwant    %q", got, want)
+	}
+	if got := Edits("i buyed new phone", "I bought a new phone."); len(got) != 4 {
+		t.Errorf("fixes of single words: %q", got)
+	}
+	if got := Edits("same", "same"); got != nil {
+		t.Errorf("no change: %q", got)
+	}
+}

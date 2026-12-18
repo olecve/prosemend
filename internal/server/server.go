@@ -48,6 +48,25 @@ type Response struct {
 	Ms      int64  `json:"ms"`
 }
 
+// ExplainRequest is the JSON body of POST /explain: a text and its
+// correction, as /fix or another mode returned it.
+type ExplainRequest struct {
+	Text      string `json:"text"`
+	Corrected string `json:"corrected"`
+}
+
+// ExplainResponse is the JSON answer of POST /explain.
+type ExplainResponse struct {
+	// Text has a line for each change, saying why it was made.
+	Text   string `json:"text"`
+	Engine string `json:"engine"`
+	Ms     int64  `json:"ms"`
+}
+
+// maxExplained bounds the changes one explanation covers. A small model
+// cannot explain a whole rewrite well, and it would take minutes.
+const maxExplained = 30
+
 // ErrorResponse is the JSON body of every non-200 answer.
 type ErrorResponse struct {
 	Error string `json:"error"`
@@ -116,6 +135,7 @@ const DefaultTimeout = 2 * time.Minute
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", s.health)
+	mux.HandleFunc("POST /explain", s.explain)
 	mux.HandleFunc("POST /{mode}", s.correct)
 	return mux
 }
@@ -183,20 +203,12 @@ func (s *Server) run(ctx context.Context, mode engine.Mode, text string) (Respon
 		}
 	}()
 
-	s.slotOnce.Do(func() { s.slot = make(chan struct{}, 1) })
-	select {
-	case s.slot <- struct{}{}:
-		defer func() { <-s.slot }()
-	case <-ctx.Done():
-		ev.Err = ctx.Err()
-		return Response{}, ctx.Err()
+	ctx, release, err := s.takeSlot(ctx)
+	if err != nil {
+		ev.Err = err
+		return Response{}, err
 	}
-	timeout := s.Timeout
-	if timeout <= 0 {
-		timeout = DefaultTimeout
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
+	defer release()
 
 	req := engine.Request{ID: ev.ID, Mode: mode, Text: text}
 	if mode == engine.ModePolish && s.Style != nil {
@@ -236,6 +248,65 @@ func (s *Server) run(ctx context.Context, mode engine.Mode, text string) (Respon
 		Engine:   s.Engine.Name(),
 		Ms:       time.Since(ev.Start).Milliseconds(),
 	}, nil
+}
+
+// takeSlot waits for the engine and returns a context that ends after
+// Timeout, and a func to free the engine for the next request.
+func (s *Server) takeSlot(ctx context.Context) (context.Context, func(), error) {
+	s.slotOnce.Do(func() { s.slot = make(chan struct{}, 1) })
+	select {
+	case s.slot <- struct{}{}:
+	case <-ctx.Done():
+		return ctx, nil, ctx.Err()
+	}
+	timeout := s.Timeout
+	if timeout <= 0 {
+		timeout = DefaultTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	return ctx, func() { cancel(); <-s.slot }, nil
+}
+
+// explain asks the engine why each change between a text and its correction
+// was made. It is not a correction: no Event, and nothing is logged.
+func (s *Server) explain(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	var req ExplainRequest
+	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 12*MaxText+1024))
+	if err == nil {
+		err = json.Unmarshal(raw, &req)
+	}
+	switch {
+	case err != nil:
+		writeJSON(w, http.StatusBadRequest, ErrorResponse{"want JSON {\"text\": ..., \"corrected\": ...}: " + err.Error()})
+		return
+	case len(req.Text) > MaxText || len(req.Corrected) > MaxText:
+		writeJSON(w, http.StatusRequestEntityTooLarge, ErrorResponse{fmt.Sprintf("text is larger than %d KB", MaxText>>10)})
+		return
+	}
+	changes := textdiff.Edits(req.Text, req.Corrected)
+	if len(changes) == 0 {
+		writeJSON(w, http.StatusBadRequest, ErrorResponse{"nothing changed, so there is nothing to explain"})
+		return
+	}
+	changes = changes[:min(len(changes), maxExplained)]
+	ctx, release, err := s.takeSlot(r.Context())
+	if err == nil {
+		defer release()
+		var ans engine.Answer
+		ans, err = s.Engine.Correct(ctx, engine.Request{Mode: engine.ModeExplain, Text: req.Text, Corrected: req.Corrected, Changes: changes})
+		if err == nil {
+			writeJSON(w, http.StatusOK, ExplainResponse{Text: ans.Text, Engine: s.Engine.Name(), Ms: time.Since(start).Milliseconds()})
+			return
+		}
+	}
+	switch {
+	case errors.Is(err, engine.ErrNotReady):
+		writeJSON(w, http.StatusServiceUnavailable, ErrorResponse{err.Error()})
+	case errors.Is(err, context.Canceled):
+	default:
+		writeJSON(w, http.StatusBadGateway, ErrorResponse{err.Error()})
+	}
 }
 
 func (s *Server) maxFixChange() float64 {

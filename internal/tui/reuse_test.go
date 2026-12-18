@@ -49,7 +49,7 @@ func TestCopyRefusedAnswer(t *testing.T) {
 	m := newTestModel(f, &Choice{Fake: true})
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Input: "teh", Output: "teh", Rejected: true, RejectedAnswer: "the answer"})
 	m = send(m, tickMsg(time.Now()))
-	if s := screenText(m); !strings.Contains(s, "a  copy answer") {
+	if s := screenText(m); !strings.Contains(s, "Answer (not used)   a  copy") {
 		t.Errorf("no key shown:\n%s", s)
 	}
 	for _, where := range []string{"dashboard", "full view"} {

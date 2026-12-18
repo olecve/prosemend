@@ -14,6 +14,7 @@ var helpKeys = [][2]string{
 	{"enter", "open the selected request in full"},
 	{"c", "copy the result"},
 	{"a", "copy the answer that fix did not use"},
+	{"w", "why: the model explains each change, to learn from your mistakes"},
 	{"e", "put the original text back in the box, to send it again"},
 	{"x", "stop a download"},
 	{},

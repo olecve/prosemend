@@ -229,9 +229,9 @@ func (m model) dashboardView() string {
 		bottom = m.inputView()
 	} else {
 		keys := []string{"f", "fix", "p", "polish", "ctrl+v", "paste"}
-		if i := selectedIndex(events, m.selectedID); i >= 0 {
-			keys = append(keys, "enter", "open")
-			keys = append(append(keys, copyKeys(events[i])...), "e", "reuse")
+		if selectedIndex(events, m.selectedID) >= 0 {
+			// The copy keys are next to the texts they copy.
+			keys = append(keys, "enter", "open", "w", "why", "e", "reuse")
 		}
 		keys = append(keys, "m", "models")
 		if m.opt.Prompts != nil {
@@ -378,23 +378,79 @@ func (m model) eventDiff(e server.Event, rows int) []string {
 	case e.Rejected:
 		chunks := textdiff.Words(e.Input, e.RejectedAnswer)
 		out = append(out, cut("  "+warnStyle.Render("The answer "+e.RejectReason+", which fix mode does not allow, so the original was kept."), m.width))
-		rows--
-		out = append(out, withKey(m.block("Original (kept)", renderSide(chunks, textdiff.Delete), (rows+1)/2), "c")...)
-		return append(out, withKey(m.block("Answer (not used)", renderSide(chunks, textdiff.Insert), rows/2), "a")...)
+		return append(out, m.blocks(rows-1,
+			withKey(m.block("Original (kept)", renderSide(chunks, textdiff.Delete), 0), "c"),
+			withKey(m.block("Answer (not used)", renderSide(chunks, textdiff.Insert), 0), "a"),
+			m.explainBlock(e))...)
 	}
 	if e.Warning != "" {
 		out = append(out, cut("  "+warnStyle.Render("Check the result: "+e.Warning+"."), m.width))
 		rows--
 	}
 	chunks := textdiff.Words(e.Input, e.Output)
-	if e.Reasoning == "" {
-		out = append(out, m.block("Original", renderSide(chunks, textdiff.Delete), (rows+1)/2)...)
-		return append(out, withKey(m.block(label, renderSide(chunks, textdiff.Insert), rows/2), "c")...)
+	var reasoning []string
+	if e.Reasoning != "" {
+		reasoning = m.block("Model's reasoning", dimStyle.Render(e.Reasoning), 0)
 	}
-	// A reasoning model's thinking goes last, in what room is left.
-	out = append(out, m.block("Original", renderSide(chunks, textdiff.Delete), (rows+2)/3)...)
-	out = append(out, withKey(m.block(label, renderSide(chunks, textdiff.Insert), (rows+1)/3), "c")...)
-	return append(out, m.block("Model's reasoning", dimStyle.Render(e.Reasoning), rows/3)...)
+	return append(out, m.blocks(rows,
+		m.block("Original", renderSide(chunks, textdiff.Delete), 0),
+		withKey(m.block(label, renderSide(chunks, textdiff.Insert), 0), "c"),
+		m.explainBlock(e),
+		reasoning)...)
+}
+
+// explainBlock is the model's explanation of e's changes, or nil before w.
+func (m model) explainBlock(e server.Event) []string {
+	x := m.explains[e.ID]
+	switch {
+	case x == nil && corrected(e) == "":
+		return nil
+	case x == nil:
+		return []string{"  " + keyStyle.Render(" w ") + " " + dimStyle.Render("why: the model explains each change")}
+	case x.err != nil:
+		return m.block("Why", errStyle.Render(x.err.Error())+dimStyle.Render("  (w tries again)"), 0)
+	case x.text == "":
+		return m.block("Why", warnStyle.Render("The model is explaining the changes…"), 0)
+	}
+	return m.block("Why (from the model, which can be wrong)", x.text, 0)
+}
+
+// blocks shares rows lines between labelled blocks (from block with
+// unlimited rows), cutting the long ones first. A nil block is left out.
+func (m model) blocks(rows int, blocks ...[]string) []string {
+	blocks = slices.DeleteFunc(blocks, func(b []string) bool { return b == nil })
+	sizes := make([]int, len(blocks))
+	left := rows
+	// Each round gives every block still growing an equal share.
+	for growing := len(blocks); growing > 0 && left > 0; {
+		share := max(left/growing, 1)
+		growing = 0
+		for i, b := range blocks {
+			if add := min(len(b)-sizes[i], share, left); add > 0 {
+				sizes[i] += add
+				left -= add
+				if sizes[i] < len(b) {
+					growing++
+				}
+			}
+		}
+	}
+	var out []string
+	for i, b := range blocks {
+		out = append(out, cutBlock(b, sizes[i])...)
+	}
+	return out
+}
+
+// cutBlock shortens a block to rows lines, with the last one saying how many
+// lines are left out. It keeps the label and a line of text at least, and a
+// block one line too long whole: the note would take that line anyway.
+func cutBlock(b []string, rows int) []string {
+	rows = max(rows, 3)
+	if len(b) <= rows+1 {
+		return b
+	}
+	return append(b[:rows-1:rows-1], "    "+dimStyle.Render(fmt.Sprintf("… %d more lines (enter shows all)", len(b)-rows+1)))
 }
 
 // withKey puts the key that copies a block's text next to its label.
@@ -403,11 +459,12 @@ func withKey(block []string, key string) []string {
 	return block
 }
 
-// block shows a label and a wrapped, indented text in at most rows lines.
+// block shows a label and a wrapped, indented text. With rows over 0, it has
+// at most rows lines.
 func (m model) block(label, text string, rows int) []string {
 	out := []string{"  " + dimStyle.Render(label)}
 	lines := wrap(text, max(m.width-4, 10))
-	if avail := max(rows-1, 1); len(lines) > avail {
+	if avail := max(rows-1, 1); rows > 0 && len(lines) > avail {
 		lines = append(lines[:avail-1], dimStyle.Render(fmt.Sprintf("… %d more lines (enter shows all)", len(lines)-avail+1)))
 	}
 	for _, l := range lines {
@@ -508,5 +565,5 @@ func (m model) detailView() string {
 	if events := m.opt.State.Events(); selectedIndex(events, m.detailID) >= 0 {
 		keys = append(keys, copyKeys(events[selectedIndex(events, m.detailID)])...)
 	}
-	return strings.Join(append(out, keyBar(m.width, append(keys, "e", "reuse", "esc", "back")...)), "\n")
+	return strings.Join(append(out, keyBar(m.width, append(keys, "w", "why", "e", "reuse", "esc", "back")...)), "\n")
 }

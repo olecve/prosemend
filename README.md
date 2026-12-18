@@ -158,6 +158,11 @@ when you delete the file.
 - **Copying the result:** `c` on the dashboard or in the full view copies the selected request's result with its own
   line breaks. Selecting it with the mouse would also copy the line breaks and spaces that the window adds. When `fix`
   kept the original, `c` copies the original and `a` copies the answer it did not use.
+- **Learning from your mistakes:** under each result, `w` (why) asks the model to explain each change in a line: what was
+  wrong and the rule, like `"has" → "have": With "I", "you", "we" and "they", use "have".` prosemend lists the
+  changes itself, so the model explains only what really changed. It takes a few seconds. Small models are often right
+  but not always: in a try with 8 texts, Gemma 3 4B and Llama 3.2 3B each got a line or two wrong, like a rule
+  turned around. Check a rule that surprises you. For a refused `fix`, it explains the answer that was not used.
 - **Using a text again:** `e` puts the selected request's original text back in the box, to try another mode or change it.
 - **Switching models:** the running model stops before the new one loads, as both may not fit in memory. If the new
   one fails to load, the log says why and prosemend goes back to the model that worked.
@@ -195,9 +200,14 @@ curl -s localhost:8090/fix -d '{"text":"teh cat"}' -H 'Content-Type: application
 # {"id":"r1","text":"the cat","changed":true,"engine":"fake","ms":151}
 curl -s localhost:8090/fix --data-binary 'teh cat'      # a body that is not JSON is the text itself
 curl -s localhost:8090/health                            # 200 ready, 503 loading or failed
+curl -s localhost:8090/explain -d '{"text":"i has cat","corrected":"I have a cat."}'
+# {"text":"- \"i\" → \"I\": The word \"I\" is always a capital letter.\n…","engine":"…","ms":2210}
 ```
 
-Errors are JSON `{"error": "..."}`: 400 bad or empty text, 404 unknown mode, 413 text over 64 KB, 503 no engine ready, 502 engine
+`/explain` takes JSON only, and explains up to 30 changes. It is not a mode: its answer is not a text to paste, so
+`prosemend explain` does not exist and there is no `prompt-explain.md`.
+
+Errors are JSON `{"error": "..."}`: 400 bad or empty text (or, for `/explain`, no change), 404 unknown mode, 413 text over 64 KB, 503 no engine ready, 502 engine
 failed.
 
 ## Flags

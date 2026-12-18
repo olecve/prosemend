@@ -303,6 +303,13 @@ func (b *bridge) Stop() {
 	b.state.SetStatus(tui.Status{Engine: "none"})
 }
 
+// Explain asks the server why each change was made.
+func (b *bridge) Explain(text, corrected string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	return client.Explain(ctx, b.addr, text, corrected)
+}
+
 // Try sends text through the API in the background. The server records the
 // result as an event, including engine errors; only errors from before the
 // server (it cannot be reached) are logged here. Server errors start with

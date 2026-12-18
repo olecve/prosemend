@@ -132,7 +132,7 @@ func (l *Llama) Correct(ctx context.Context, req Request) (Answer, error) {
 	body, err := json.Marshal(chatRequest{
 		Messages:           Messages(req),
 		Temperature:        0,
-		MaxTokens:          maxTokens(req.Text),
+		MaxTokens:          maxTokens(req),
 		ChatTemplateKwargs: map[string]any{"enable_thinking": l.Think},
 	})
 	if err != nil {
@@ -172,7 +172,11 @@ func (l *Llama) Correct(ctx context.Context, req Request) (Answer, error) {
 		// A cut answer would replace the end of the text with nothing.
 		return Answer{}, errors.New("llama-server: the answer was cut off; the text is too long for the model's context (-ctx)")
 	}
-	answer := cleanAnswer(req.Text, choice.Message.Content)
+	input := req.Text
+	if req.Mode == ModeExplain {
+		input = "" // the answer is not the text, and does not keep its spaces
+	}
+	answer := cleanAnswer(input, choice.Message.Content)
 	if strings.TrimSpace(answer) == "" {
 		return Answer{}, errors.New("llama-server: empty answer")
 	}
@@ -191,9 +195,13 @@ func (l *Llama) Correct(ctx context.Context, req Request) (Answer, error) {
 }
 
 // maxTokens bounds the answer length: a correction is about as long as the
-// input, and English averages about 4 characters per token.
-func maxTokens(text string) int {
-	return len(text)/2 + 128
+// input, and English averages about 4 characters per token. An explanation
+// is a line or two for each change.
+func maxTokens(req Request) int {
+	if req.Mode == ModeExplain {
+		return 80*len(req.Changes) + 128
+	}
+	return len(req.Text)/2 + 128
 }
 
 // thinkRE matches a reasoning block, also one cut off before its end.

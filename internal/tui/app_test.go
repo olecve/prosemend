@@ -30,6 +30,9 @@ type fakeBackend struct {
 	startErr error
 	started  []Choice
 	tries    []string
+	// Explain's calls and its error.
+	explained  []string
+	explainErr error
 }
 
 func (f *fakeBackend) Addr() string { return "http://127.0.0.1:8090" }
@@ -58,6 +61,10 @@ func (f *fakeBackend) Start(c Choice) error {
 	f.started = append(f.started, c)
 	f.state.SetStatus(Status{Engine: "fake", Ready: true})
 	return nil
+}
+func (f *fakeBackend) Explain(text, corrected string) (string, error) {
+	f.explained = append(f.explained, text+" → "+corrected)
+	return "- because", f.explainErr
 }
 func (f *fakeBackend) Try(mode engine.Mode, text string) {
 	f.tries = append(f.tries, string(mode)+":"+text)

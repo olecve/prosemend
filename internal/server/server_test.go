@@ -260,3 +260,32 @@ func TestOwnModeNeedsAPrompt(t *testing.T) {
 		t.Errorf("unknown mode: %d %v", code, out)
 	}
 }
+
+func TestExplain(t *testing.T) {
+	r := &rewriter{answer: "- why"}
+	var events int
+	ts := newTest(t, &Server{Engine: r, OnEvent: func(Event) { events++ }})
+	code, out := post(t, ts.URL+"/explain", "application/json", `{"text":"i has cat","corrected":"I have a cat."}`)
+	if code != 200 || out["text"] != "- why" {
+		t.Fatalf("%d %v", code, out)
+	}
+	want := []string{`"i" → "I"`, `"has" → "have"`, `added "a"`, `added "."`}
+	if r.got.Mode != engine.ModeExplain || r.got.Corrected != "I have a cat." || strings.Join(r.got.Changes, "|") != strings.Join(want, "|") {
+		t.Errorf("engine got %+v", r.got)
+	}
+	if events != 0 {
+		t.Error("an explanation shows as a request")
+	}
+	for body, wantCode := range map[string]int{
+		`{"text":"same","corrected":"same"}`: 400,
+		`not json`:                           400,
+	} {
+		if code, out := post(t, ts.URL+"/explain", "application/json", body); code != wantCode {
+			t.Errorf("%s: %d %v", body, code, out)
+		}
+	}
+	// "explain" is not a mode for a prompt file to add.
+	if _, err := engine.ParseMode("explain"); err == nil {
+		t.Error("explain parses as a mode")
+	}
+}

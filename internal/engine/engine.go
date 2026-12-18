@@ -27,6 +27,11 @@ const (
 	ModeFormal Mode = "formal"
 )
 
+// ModeExplain explains the changes between a text and its correction, so
+// the user can learn from them. It is not a text mode: its answer is not a
+// text to use, so it has its own route and is never in BuiltinModes.
+const ModeExplain Mode = "explain"
+
 // BuiltinModes are the modes with a built-in prompt. Users add their own
 // with prompt files (PromptFiles.Modes).
 var BuiltinModes = []Mode{ModeFix, ModePolish, ModeShorten, ModeSimplify, ModeFormal}
@@ -44,6 +49,9 @@ func ParseMode(s string) (Mode, error) {
 	if !modeName.MatchString(s) {
 		return "", fmt.Errorf("bad mode name %q (want up to 20 lower-case letters, digits and dashes)", s)
 	}
+	if Mode(s) == ModeExplain {
+		return "", errors.New(`"explain" is not a text mode`)
+	}
 	return Mode(s), nil
 }
 
@@ -59,6 +67,10 @@ type Request struct {
 	// Prompt replaces the built-in system prompt for Mode. Empty means the
 	// built-in one (DefaultPrompt).
 	Prompt string
+	// For ModeExplain: Text is the original, Corrected its correction, and
+	// Changes the list of changes to explain (textdiff.Edits).
+	Corrected string
+	Changes   []string
 }
 
 // Engine corrects text. Implementations need not be safe for concurrent

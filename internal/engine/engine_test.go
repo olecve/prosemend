@@ -392,3 +392,19 @@ func TestOwnModes(t *testing.T) {
 		}
 	}
 }
+
+func TestExplainMessages(t *testing.T) {
+	msgs := Messages(Request{Mode: ModeExplain, Text: "teh cat", Corrected: "the cat", Changes: []string{`"teh" → "the"`}})
+	last := msgs[len(msgs)-1].Content
+	if len(msgs) != 4 || msgs[0].Content != explainPrompt || !strings.Contains(last, "<text>\nteh cat\n</text>") ||
+		!strings.Contains(last, "Corrected:\n<text>\nthe cat\n</text>") || !strings.HasSuffix(last, "Changes:\n- \"teh\" → \"the\"\n") {
+		t.Errorf("messages: %+v", msgs)
+	}
+	if n := maxTokens(Request{Mode: ModeExplain, Text: strings.Repeat("x", 4000), Changes: make([]string, 3)}); n != 368 {
+		t.Errorf("maxTokens = %d", n)
+	}
+	ans, _ := Fake{}.Correct(context.Background(), Request{Mode: ModeExplain, Changes: []string{"a", "b"}})
+	if ans.Text != "- a: a spelling mistake.\n- b: a spelling mistake." {
+		t.Errorf("fake: %q", ans.Text)
+	}
+}
