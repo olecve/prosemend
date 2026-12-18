@@ -17,6 +17,9 @@ type Mode string
 const (
 	// ModeFix corrects spelling, grammar and articles and keeps the wording.
 	ModeFix Mode = "fix"
+	// ModeNatural also fixes phrases a native speaker would not say, and
+	// keeps the rest of the wording.
+	ModeNatural Mode = "natural"
 	// ModePolish may also rewrite for style.
 	ModePolish Mode = "polish"
 	// ModeShorten says the same in fewer words.
@@ -34,7 +37,7 @@ const ModeExplain Mode = "explain"
 
 // BuiltinModes are the modes with a built-in prompt. Users add their own
 // with prompt files (PromptFiles.Modes).
-var BuiltinModes = []Mode{ModeFix, ModePolish, ModeShorten, ModeSimplify, ModeFormal}
+var BuiltinModes = []Mode{ModeFix, ModeNatural, ModePolish, ModeShorten, ModeSimplify, ModeFormal}
 
 // Builtin reports whether m has a built-in prompt.
 func (m Mode) Builtin() bool { return slices.Contains(BuiltinModes, m) }

@@ -116,7 +116,7 @@ func TestPasteOnTheDashboardOpensTheBox(t *testing.T) {
 		t.Errorf("empty clipboard:\n%s", s)
 	}
 	*clip = "teh cat"
-	m = send(press(t, m, "ctrl+v"), key("tab"), key("enter"), tickMsg(time.Now()))
+	m = send(press(t, m, "ctrl+v"), key("tab"), key("tab"), key("enter"), tickMsg(time.Now()))
 	if s := screenText(m); !strings.Contains(s, "Polished   c  copy") {
 		t.Errorf("no copy key next to the result:\n%s", s)
 	}

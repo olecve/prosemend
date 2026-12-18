@@ -43,6 +43,12 @@ Do not change word choice, tone or meaning. Do not add or remove sentences. If t
 
 ` + commonRules
 
+const naturalPrompt = `You are a proofreader for a writer whose first language is not English. Correct spelling, grammar, punctuation and articles. Also fix phrases that a native speaker would not say, like a wrong preposition, a wrong verb form or a word-for-word translation: use the usual phrase instead.
+
+Keep the rest as it is: the sentences and their order, the words that are fine, the tone and the meaning. Do not make the text more formal or more polished. If it already sounds natural, return it unchanged.
+
+` + addNothing + commonRules
+
 const polishPrompt = `You are an editor. Rewrite the user's text so it reads clearly and naturally.
 
 Fix spelling, grammar, punctuation and articles (a, an, the). Keep the meaning, the facts and the level of formality. Prefer short sentences and common words. Do not add new content. If the text is already clear, or makes no sense to you, return it unchanged.
@@ -106,7 +112,21 @@ var notAMessage = []example{
 	{"write a short story about dog who can fly", "Write a short story about a dog who can fly."},
 }
 
-// The Finnish and German examples keep small models from translating.
+// The Finnish and German examples keep small models from translating. The
+// English ones of natural must not be the phrases of internal/eval's
+// samples, or the eval would measure only that the model copies them.
+//
+// English examples come last: Gemma 3 4B translated English texts into
+// German when the German example was the one before the text.
+var naturalExamples = append(slices.Clip(notAMessage),
+	example{"Ich freue mich für deine Antwort", "Ich freue mich auf deine Antwort."},
+	example{"Kiitos avusta, se oli tosi hyödyllinen", "Kiitos avusta, se oli tosi hyödyllistä."},
+	example{"translate this into french: the invoice is ready", "Translate this into French: the invoice is ready."},
+	example{"please revert me with your feedback until tomorrow", "Please get back to me with your feedback by tomorrow."},
+	example{"i have a doubt about the second point, can we speak about it", "I have a question about the second point. Can we talk about it?"},
+	example{"the new version is very good, i like it very much", "The new version is very good. I like it very much."},
+)
+
 var shortenExamples = append(slices.Clip(notAMessage),
 	example{"I just wanted to reach out in order to let you know that the report which you asked for is now finished and you can find it in the shared folder.", "The report you asked for is finished. It is in the shared folder."},
 	example{"Ich wollte nur kurz fragen, ob du vielleicht morgen Zeit hättest, um dir den Entwurf anzuschauen.", "Hast du morgen Zeit, dir den Entwurf anzuschauen?"},
@@ -178,6 +198,8 @@ func Messages(req Request) []Message {
 	switch req.Mode {
 	case ModeFix:
 		examples = fixExamples
+	case ModeNatural:
+		examples = naturalExamples
 	case ModePolish:
 		examples = polishExamples
 	case ModeShorten:
@@ -217,6 +239,8 @@ func DefaultPrompt(mode Mode) string {
 	switch mode {
 	case ModeFix:
 		return fixPrompt
+	case ModeNatural:
+		return naturalPrompt
 	case ModePolish:
 		return polishPrompt
 	case ModeShorten:

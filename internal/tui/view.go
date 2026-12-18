@@ -369,7 +369,7 @@ func (m model) eventDiff(e server.Event, rows int) []string {
 	rows-- // the heading above
 	label := "Result"
 	switch e.Mode {
-	case engine.ModeFix:
+	case engine.ModeFix, engine.ModeNatural:
 		label = "Fixed"
 	case engine.ModePolish:
 		label = "Polished"

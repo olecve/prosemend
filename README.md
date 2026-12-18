@@ -111,12 +111,13 @@ hotkey is macOS only; `prosemend.exe fix` works from scripts and other hotkey to
 | Mode | Route | What it does |
 |---|---|---|
 | `fix` | `POST /fix` | Spelling, grammar, punctuation, articles. Keeps your wording. If the answer rewrites more than 30% of the words (`-max-fix-change`), changes a number (`1000` → `9000`), adds or removes a negation (`can` → `can't`), or turns a word into its opposite (`locked` → `unlocked`), the original text is kept and the dashboard says why. Typo fixes like `teh` → `the` and added articles do not count as rewriting, and another form of the same word (`go` → `going`) counts half. |
+| `natural` | `POST /natural` | Like `fix`, and also fixes phrases a native speaker would not say: `explain me this` → `explain this to me`, `depends from` → `depends on`. Keeps your sentences and tone. |
 | `polish` | `POST /polish` | Rewrites for clarity. Put a few paragraphs of your own writing in `style.md` to match your style. The file is read on every request. |
 | `shorten` | `POST /shorten` | Says the same in fewer words. |
 | `simplify` | `POST /simplify` | Plain words and short sentences. |
 | `formal` | `POST /formal` | A polite, professional tone for work email. |
 
-Every mode but `fix` rewrites on purpose, so you always get the answer. prosemend compares it with your text and warns
+Every mode but `fix` may change your wording on purpose, so you always get the answer. prosemend compares it with your text and warns
 when a number, a currency sign, AM or PM, a "not" or the language is not the same. It cannot notice every lost fact, so
 read a rewrite before you use it. In a try with English samples, Gemma 3 4B kept the facts better than Llama 3.2 3B.
 
@@ -237,6 +238,13 @@ failed.
 make test     # go vet + go test -race ./...
 make build    # dist/prosemend
 ```
+
+`make eval` measures how a running prosemend does with a model: it sends the made-up texts in
+`internal/eval/testdata/samples.txt` through every mode and prints what passed. It checks that the answer edits the
+text instead of answering it, adds no greeting, keeps the facts (the same warnings the dashboard shows), and that
+`shorten` is shorter and `formal` more formal. For samples with a wording problem, it counts how often the answer
+fixes it. Start prosemend with a model first; `PROSEMEND_URL`, `PROSEMEND_EVAL_MODES` (`fix,natural`) and
+`PROSEMEND_EVAL_OUT` (a JSON file with the answers, to compare two prompt versions) change what it does.
 
 Tests need no model and no llama.cpp: the llama-server process is tested with the test binary acting as a fake
 server.

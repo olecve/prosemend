@@ -661,7 +661,7 @@ func TestPromptScreen(t *testing.T) {
 			t.Errorf("fix prompt screen lacks %q:\n%s", want, s)
 		}
 	}
-	m = send(m, tea.KeyPressMsg{Code: tea.KeyTab})
+	m = send(m, tea.KeyPressMsg{Code: tea.KeyTab}, tea.KeyPressMsg{Code: tea.KeyTab}) // past natural
 	if s := screenText(m); !strings.Contains(s, "[polish]") || !strings.Contains(s, "You are an editor") || !strings.Contains(s, "style.md") {
 		t.Errorf("polish prompt screen:\n%s", s)
 	}
