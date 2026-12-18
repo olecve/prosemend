@@ -57,6 +57,23 @@ func (m model) adjust(id string, mode engine.Mode) (tea.Model, tea.Cmd) {
 		m.clipNote = warnStyle.Render("no result to adjust yet")
 		return m, nil
 	}
+	// The models answer a text the same way every time, so asking again
+	// only adds the same answer: show the one there is.
+	for j := len(events) - 1; j >= 0; j-- {
+		if e := events[j]; e.Mode == mode && e.Input == text && e.Err == nil {
+			m.detailID = ""
+			m.selectedID, m.follow = e.ID, j == len(events)-1
+			switch {
+			case e.Running:
+				m.clipNote = warnStyle.Render(string(mode) + " is already working on this text")
+			case e.Output == e.Input:
+				m.clipNote = warnStyle.Render(fmt.Sprintf("%s keeps this text as it is (%s); try another key, or e to edit it", mode, e.ID))
+			default:
+				m.clipNote = warnStyle.Render(fmt.Sprintf("%s did this already: %s", mode, e.ID))
+			}
+			return m, nil
+		}
+	}
 	m.detailID = ""
 	m.follow = true
 	m.opt.Backend.Try(mode, text)

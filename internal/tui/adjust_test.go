@@ -74,3 +74,24 @@ func TestPickerStartsOnTheLastModel(t *testing.T) {
 		t.Errorf("started %+v", f.started)
 	}
 }
+
+// Asking a mode again for the same text selects the answer there is.
+func TestAdjustDoesNotRepeatARequest(t *testing.T) {
+	f := &fakeBackend{}
+	m := newTestModel(f, &Choice{Fake: true})
+	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModePolish, Input: "How is it going?", Output: "How is it going?"})
+	f.state.AddEvent(server.Event{ID: "r2", Mode: engine.ModeShorten, Input: "How is it going?", Output: "How is it going?"})
+	m = send(m, tickMsg(time.Now()), key("up"))
+	if s := screenText(m); !strings.Contains(s, "No changes") || strings.Contains(s, "Result") {
+		t.Errorf("unchanged text shown twice:\n%s", s)
+	}
+	m = send(m, key("s"))
+	s := screenText(m)
+	if len(f.tries) != 0 || m.selectedID != "r2" || !strings.Contains(s, "shorten keeps this text as it is (r2)") {
+		t.Errorf("tries %q, selected %s:\n%s", f.tries, m.selectedID, s)
+	}
+	send(m, key("t"))
+	if len(f.tries) != 1 || f.tries[0] != "formal:How is it going?" {
+		t.Errorf("tries = %q", f.tries)
+	}
+}

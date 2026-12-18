@@ -418,6 +418,9 @@ func (m model) eventDiff(events []server.Event, i, rows int) []string {
 	if chainWarning != "" {
 		note(warnStyle, chainWarning)
 	}
+	if e.Output == e.Input {
+		return append(out, m.blocks(rows, m.block("No changes", e.Input, 0), m.explainBlock(e))...)
+	}
 	chunks := textdiff.Words(e.Input, e.Output)
 	var reasoning []string
 	if e.Reasoning != "" {
