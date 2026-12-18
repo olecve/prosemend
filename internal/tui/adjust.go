@@ -4,22 +4,62 @@ import (
 	"fmt"
 	"strings"
 
-	tea "charm.land/bubbletea/v2"
-
 	"github.com/olecve/prosemend/internal/engine"
 	"github.com/olecve/prosemend/internal/server"
 	"github.com/olecve/prosemend/internal/textdiff"
 )
 
-// Adjusting a result: s, g and t send the selected result through another
-// mode, as the next step of a chain. A request whose text is an earlier
-// request's result is the next step after it, however it was sent.
+// Adjusting a result: s, g and t choose a style for the selected result,
+// and enter sends it. A style of more than one change runs as steps, one
+// mode at a time, as the models follow one direction better than two: the
+// tone first, then shorter. A request whose text is an earlier request's
+// result is the next step after it, however it was sent.
 
-// adjustKeys are the keys that adjust a result, and their modes.
-var adjustKeys = map[string]engine.Mode{
-	"s": engine.ModeShorten,
-	"g": engine.ModeFriendly,
-	"t": engine.ModeFormal,
+// style is a style chosen for a result and not sent yet.
+type style struct {
+	id      string // the request whose result it is for
+	shorter bool
+	tone    int // -1 friendlier, 0 as it is, 1 more formal
+}
+
+// steps are the modes that make the style, in order.
+func (s style) steps() []engine.Mode {
+	var out []engine.Mode
+	switch s.tone {
+	case -1:
+		out = append(out, engine.ModeFriendly)
+	case 1:
+		out = append(out, engine.ModeFormal)
+	}
+	if s.shorter {
+		out = append(out, engine.ModeShorten)
+	}
+	return out
+}
+
+// String is the style in words: "friendlier, shorter".
+func (s style) String() string {
+	var out []string
+	for _, mode := range s.steps() {
+		out = append(out, stepName[mode])
+	}
+	return strings.Join(out, ", ")
+}
+
+var stepName = map[engine.Mode]string{
+	engine.ModeFriendly: "friendlier",
+	engine.ModeFormal:   "more formal",
+	engine.ModeShorten:  "shorter",
+}
+
+// styleRun is a style that was sent: the steps still to go.
+type styleRun struct {
+	from  string        // the request it started from
+	steps []engine.Mode // the steps left; the first one is running
+	text  string        // the text the first step works on
+	sent  bool          // the first step was sent, rather than found
+	last  string        // the request of the last step done
+	total int
 }
 
 // parent is the index of the request whose result is the text of
@@ -42,42 +82,119 @@ func root(events []server.Event, i int) int {
 	return i
 }
 
-// adjust sends the result of the request with id through mode.
-func (m model) adjust(id string, mode engine.Mode) (tea.Model, tea.Cmd) {
+// chooseStyle changes the style for the result of request id with key s,
+// g or t. Nothing is sent until sendStyle.
+func (m model) chooseStyle(id, key string) model {
 	events := m.opt.State.Events()
 	i := selectedIndex(events, id)
-	if i < 0 {
-		return m, nil
-	}
-	text := corrected(events[i])
-	if text == "" {
-		text = events[i].Output // no change: adjust the text as it is
-	}
-	if text == "" || events[i].Running {
+	switch {
+	case i < 0:
+		return m
+	case m.run != nil:
+		m.clipNote = warnStyle.Render("wait for the style that is running")
+		return m
+	case events[i].Running || resultText(events[i]) == "":
 		m.clipNote = warnStyle.Render("no result to adjust yet")
-		return m, nil
+		return m
 	}
-	// The models answer a text the same way every time, so asking again
-	// only adds the same answer: show the one there is.
-	for j := len(events) - 1; j >= 0; j-- {
-		if e := events[j]; e.Mode == mode && e.Input == text && e.Err == nil {
-			m.detailID = ""
-			m.selectedID, m.follow = e.ID, j == len(events)-1
-			switch {
-			case e.Running:
-				m.clipNote = warnStyle.Render(string(mode) + " is already working on this text")
-			case e.Output == e.Input:
-				m.clipNote = warnStyle.Render(fmt.Sprintf("%s keeps this text as it is (%s); try another key, or e to edit it", mode, e.ID))
-			default:
-				m.clipNote = warnStyle.Render(fmt.Sprintf("%s did this already: %s", mode, e.ID))
-			}
-			return m, nil
-		}
+	st := style{id: id}
+	if m.style != nil && m.style.id == id {
+		st = *m.style
+	}
+	switch key {
+	case "s":
+		st.shorter = !st.shorter
+	case "g":
+		st.tone = map[bool]int{true: 0, false: -1}[st.tone == -1]
+	case "t":
+		st.tone = map[bool]int{true: 0, false: 1}[st.tone == 1]
+	}
+	m.style = nil
+	if len(st.steps()) > 0 {
+		m.style = &st
 	}
 	m.detailID = ""
+	return m
+}
+
+// resultText is the text a style works on: the result, or the text as it is
+// when nothing changed.
+func resultText(e server.Event) string {
+	if t := corrected(e); t != "" {
+		return t
+	}
+	return e.Output
+}
+
+// sendStyle sends the chosen style.
+func (m model) sendStyle() model {
+	events := m.opt.State.Events()
+	i := selectedIndex(events, m.style.id)
+	st := *m.style
+	m.style = nil
+	if i < 0 {
+		return m
+	}
+	m.run = &styleRun{from: st.id, steps: st.steps(), text: resultText(events[i]), last: st.id, total: len(st.steps())}
 	m.follow = true
-	m.opt.Backend.Try(mode, text)
-	return m, nil
+	return m.advance()
+}
+
+// advance moves a running style on: it sends the next step once the one
+// before is done. The models answer a text the same way every time, so a
+// step that already ran on the same text is used, not sent again.
+func (m model) advance() model {
+	r := m.run
+	for r != nil && len(r.steps) > 0 {
+		mode := r.steps[0]
+		j := -1
+		for k, e := range m.opt.State.Events() {
+			if e.Mode == mode && e.Input == r.text && (e.Err == nil || r.sent) {
+				j = k
+			}
+		}
+		if j < 0 {
+			if !r.sent {
+				m.opt.Backend.Try(mode, r.text)
+				r.sent = true
+			}
+			return m // until the request shows up
+		}
+		e := m.opt.State.Events()[j]
+		switch {
+		case e.Running:
+			m.selectedID = e.ID
+			return m
+		case e.Err != nil:
+			m.clipNote = errStyle.Render(fmt.Sprintf("%s failed in %s, so the style stopped there", mode, e.ID))
+			m.run, m.selectedID = nil, e.ID
+			return m
+		}
+		r.text, r.last, r.sent, r.steps = e.Output, e.ID, false, r.steps[1:]
+	}
+	if r != nil {
+		events := m.opt.State.Events()
+		m.selectedID, m.follow = r.last, selectedIndex(events, r.last) == len(events)-1
+		if i := selectedIndex(events, r.from); i >= 0 && r.text == resultText(events[i]) {
+			m.clipNote = warnStyle.Render("the model keeps this text as it is; try another style, or e to edit it")
+		}
+		m.run = nil
+	}
+	return m
+}
+
+// styleLine is the line above the key bar while a style is chosen or
+// running, or "".
+func (m model) styleLine() string {
+	switch {
+	case m.run != nil:
+		step := m.run.total - len(m.run.steps) + 1
+		return warnStyle.Render(fmt.Sprintf(" %s: making it %s, step %d of %d…", m.run.from, stepName[m.run.steps[0]], step, m.run.total))
+	case m.style != nil:
+		return boldStyle.Render(" "+m.style.id) + " make it " + cursorStyle.Render(m.style.String()) + "   " +
+			keyBar(m.width, "enter", "send", "s g t", "change", "esc", "cancel")
+	}
+	return ""
 }
 
 // toneTrack draws the tone as a slider: ● where the text is now, ○ where it

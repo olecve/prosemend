@@ -12,8 +12,9 @@ import (
 	"github.com/olecve/prosemend/internal/textdiff"
 )
 
-func TestAdjustKeysSendTheResult(t *testing.T) {
-	f := &fakeBackend{}
+// s, g and t choose a style; enter sends it, as steps one after another.
+func TestStyleIsChosenThenSentInSteps(t *testing.T) {
+	f := &fakeBackend{quiet: true}
 	m := newTestModel(f, &Choice{Fake: true})
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Input: "pls send teh file asap", Output: "pls send the file asap"})
 	m = send(m, tickMsg(time.Now()))
@@ -23,13 +24,42 @@ func TestAdjustKeysSendTheResult(t *testing.T) {
 			t.Errorf("no %q:\n%s", want, s)
 		}
 	}
-	m = send(m, key("s"), key("enter"), key("g"), key("t"))
-	want := "shorten:pls send the file asap friendly:pls send the file asap formal:pls send the file asap"
-	if strings.Join(f.tries, " ") != want {
-		t.Errorf("tries = %q", f.tries)
+	m = send(m, key("s"), key("g"), key("t"), key("t"), key("t"))
+	if len(f.tries) != 0 {
+		t.Fatalf("choosing sent %q", f.tries)
 	}
-	if m.detailID != "" {
-		t.Error("g in the full view did not go back to the dashboard")
+	if s := screenText(m); !strings.Contains(s, "r1 make it more formal, shorter") || !strings.Contains(s, "enter  send") || strings.Contains(s, "enter  open") {
+		t.Errorf("no chosen style:\n%s", s)
+	}
+	m = send(m, key("esc"))
+	if m.style != nil || len(f.tries) != 0 {
+		t.Errorf("esc kept the style %+v, tries %q", m.style, f.tries)
+	}
+
+	m = send(m, key("g"), key("s"), key("enter"))
+	if strings.Join(f.tries, " ") != "friendly:pls send the file asap" {
+		t.Fatalf("first step: tries = %q", f.tries)
+	}
+	if s := screenText(m); !strings.Contains(s, "r1: making it friendlier, step 1 of 2") {
+		t.Errorf("no progress:\n%s", s)
+	}
+	f.state.AddEvent(server.Event{ID: "r2", Mode: engine.ModeFriendly, Input: "pls send the file asap", Running: true})
+	m = send(m, tickMsg(time.Now()))
+	f.state.AddEvent(server.Event{ID: "r2", Mode: engine.ModeFriendly, Input: "pls send the file asap", Output: "Could you send the file soon?"})
+	m = send(m, tickMsg(time.Now()))
+	if strings.Join(f.tries, " ") != "friendly:pls send the file asap shorten:Could you send the file soon?" {
+		t.Fatalf("second step: tries = %q", f.tries)
+	}
+	f.state.AddEvent(server.Event{ID: "r3", Mode: engine.ModeShorten, Input: "Could you send the file soon?", Output: "Send the file soon?"})
+	m = send(m, tickMsg(time.Now()))
+	if m.run != nil || m.selectedID != "r3" {
+		t.Errorf("after the last step: run %+v, selected %s", m.run, m.selectedID)
+	}
+
+	// The same style again uses the steps there are.
+	m = send(m, key("up"), key("up"), key("g"), key("s"), key("enter"))
+	if len(f.tries) != 2 || m.run != nil || m.selectedID != "r3" {
+		t.Errorf("repeated: tries %q, run %+v, selected %s", f.tries, m.run, m.selectedID)
 	}
 }
 
@@ -75,8 +105,8 @@ func TestPickerStartsOnTheLastModel(t *testing.T) {
 	}
 }
 
-// Asking a mode again for the same text selects the answer there is.
-func TestAdjustDoesNotRepeatARequest(t *testing.T) {
+// A style the model does not change the text for says so.
+func TestStyleThatChangesNothingSaysSo(t *testing.T) {
 	f := &fakeBackend{}
 	m := newTestModel(f, &Choice{Fake: true})
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModePolish, Input: "How is it going?", Output: "How is it going?"})
@@ -85,13 +115,8 @@ func TestAdjustDoesNotRepeatARequest(t *testing.T) {
 	if s := screenText(m); !strings.Contains(s, "No changes") || strings.Contains(s, "Result") {
 		t.Errorf("unchanged text shown twice:\n%s", s)
 	}
-	m = send(m, key("s"))
-	s := screenText(m)
-	if len(f.tries) != 0 || m.selectedID != "r2" || !strings.Contains(s, "shorten keeps this text as it is (r2)") {
+	m = send(m, key("s"), key("enter"))
+	if s := screenText(m); len(f.tries) != 0 || m.selectedID != "r2" || !strings.Contains(s, "the model keeps this text as it is") {
 		t.Errorf("tries %q, selected %s:\n%s", f.tries, m.selectedID, s)
-	}
-	send(m, key("t"))
-	if len(f.tries) != 1 || f.tries[0] != "formal:How is it going?" {
-		t.Errorf("tries = %q", f.tries)
 	}
 }

@@ -15,7 +15,7 @@ var helpKeys = [][2]string{
 	{"c", "copy the result"},
 	{"a", "copy the answer that fix did not use"},
 	{"w", "why: the model explains each change, to learn from your mistakes"},
-	{"s g t", "make the result shorter, friendlier or more formal, as a next step"},
+	{"s g t", "choose a style for the result: shorter, friendlier, more formal; enter sends it, esc drops it"},
 	{"e", "put the original text back in the box, to send it again"},
 	{"x", "stop a download"},
 	{},

@@ -145,11 +145,11 @@ when you delete the file.
   tokens per second, as `llama-server` reports it.
 - **The selected request:** a heading with its mode, its length in words and its tone, then the original with
   removed words in red and struck through, the fixed text with added words in green and underlined, and, for a
-  reasoning model (one that thinks before it answers), its reasoning. Under it is one line with the keys for it:
-  `c copy  w why  s shorter  g friendlier  t formal  e edit`; the bar at the bottom has the keys for the whole
-  dashboard. Gemma and Llama models answer directly and
+  reasoning model (one that thinks before it answers), its reasoning. Gemma and Llama models answer directly and
   give none. Like the texts, the reasoning is only shown, never logged. A long text is cut to fit; `enter` opens
   the selected request in full, to scroll with `↑↓`, `pgup`/`pgdn` and `home`/`end`, and `esc` goes back.
+- **Keys:** all at the bottom. First a line with the keys for the selected request,
+  `r3 c copy  w why  s shorter  g friendlier  t formal  e edit`, then the keys for the whole dashboard.
 
 - **Text box:** `f` (fix) or `p` (polish) opens a box to type or paste a text. `tab` goes to the next mode. As in most chat apps, `enter` sends it
   and `shift+enter` starts a new line. If your terminal does not report `shift+enter`, the key bar shows `ctrl+j`, which
@@ -163,16 +163,19 @@ when you delete the file.
 - **Copying the result:** `c` on the dashboard or in the full view copies the selected request's result with its own
   line breaks. Selecting it with the mouse would also copy the line breaks and spaces that the window adds. When `fix`
   kept the original, `c` copies the original and `a` copies the answer it did not use.
-- **Problems:** a section at the bottom lists the latest errors, like a model that did not load. It is hidden when
-  there are none. `-plain` prints the whole log, with the engine's events and how each request went.
+- **Log:** engine events and errors. How each request went is in the list above, so the log leaves that out; `-plain`
+  prints all of it.
 - **Learning from your mistakes:** `w` (why) asks the model to explain each change in a line: what was
   wrong and the rule, like `"has" → "have": With "I", "you", "we" and "they", use "have".` prosemend lists the
   changes itself, so the model explains only what really changed. It takes a few seconds. Small models are often right
   but not always: in a try with 8 texts, Gemma 3 4B and Llama 3.2 3B each got a line or two wrong, like a rule
   turned around. Check a rule that surprises you. For a refused `fix`, it explains the answer that was not used.
-- **Adjusting a result:** `s` makes it shorter, `g` friendlier and `t` more formal. Each sends the
-  result through `shorten`, `friendly` or `formal` as a new request, shown as `r4 ← r3`, so you can go step by step
-  and compare. The warnings of a step compare it with your own text at the start, so a fact lost over several steps
+- **Adjusting a result:** choose a style, then send it. `s` asks for shorter, `g` for friendlier and `t` for more
+  formal; pressing a key again takes it back, and `g` and `t` replace each other. The line above the key bar shows
+  the choice, like `r3 make it friendlier, shorter`; `enter` sends it and `esc` drops it. The result goes through
+  `friendly` or `formal`, then `shorten`, one request each, shown as `r4 ← r3`, as the models follow one direction
+  at a time better than two at once ([ADR 0017](docs/adr/0017-choose-a-style-then-send-it.md)). A step that already
+  ran on the same text is used again, not sent: the models answer a text the same way every time. The warnings of a step compare it with your own text at the start, so a fact lost over several steps
   still shows. The heading shows where the result stands: its length in words, and its tone on a line from casual to
   formal (`○` before, `●` now). The tone is a rough count of slang, contractions, `!` and formal phrases like
   "kindly" or "regards", so it often does not move for a short message. Read the text, not the gauge. Steps are

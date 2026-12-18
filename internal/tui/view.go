@@ -231,9 +231,22 @@ func (m model) dashboardView() string {
 	if m.inputMode != "" {
 		bottom = m.inputView()
 	} else {
-		// The keys for the selected request are under it.
+		// All keys are at the bottom: first the ones for the selected
+		// request, or a note about the last key, then the ones for all.
 		keys := []string{"f", "fix", "p", "polish", "ctrl+v", "paste"}
-		if selectedIndex(events, m.selectedID) >= 0 {
+		sel := selectedIndex(events, m.selectedID)
+		switch {
+		case m.styleLine() != "":
+			bottom = append(bottom, cut(m.styleLine(), w))
+		case m.clipNote != "" && (sel >= 0 || len(events) > 0):
+			bottom = append(bottom, cut(" "+m.clipNote, w))
+		case sel >= 0 && actionKeys(events[sel]) != nil:
+			bottom = append(bottom, cut(boldStyle.Render(" "+events[sel].ID)+" "+keyBar(w, actionKeys(events[sel])...), w))
+		}
+		switch {
+		case m.style != nil: // enter sends it; the line above says so
+			keys = append(keys, "↑↓", "select")
+		case sel >= 0:
 			keys = append(keys, "↑↓", "select", "enter", "open")
 		}
 		keys = append(keys, "m", "models")
@@ -246,23 +259,18 @@ func (m model) dashboardView() string {
 	// Split the rest between the request list, the diff and the log.
 	rest := max(m.height-len(top)-len(bottom)-1, 9)
 	listRows := min(max(len(events), 1), max(rest/4, 3))
-	logRows := 0
-	if n := len(m.dashboardLogs()); n > 0 {
-		logRows = min(n, max(rest/6, 2)) + 2 // and a blank line and the heading
-	}
+	logRows := min(max(len(m.dashboardLogs()), 1), max(rest/6, 2)) + 2 // and a blank line and the heading
 	diffRows := max(rest-listRows-logRows-2, 2)
 
 	mid := []string{boldStyle.Render("Requests")}
 	if len(events) == 0 && m.clipNote != "" && m.inputMode == "" {
-		mid[0] = cut(mid[0]+"  "+m.clipNote, w) // otherwise it is next to the diff
+		mid[0] = cut(mid[0]+"  "+m.clipNote, w) // otherwise it is above the key bar
 	}
 	mid = append(mid, m.eventList(events, listRows)...)
 	mid = append(mid, "")
 	mid = append(mid, m.diffView(events, diffRows)...)
-	if logRows > 0 {
-		mid = append(mid, "", boldStyle.Render("Problems"))
-		mid = append(mid, m.logView(logRows-2)...)
-	}
+	mid = append(mid, "", boldStyle.Render("Log"))
+	mid = append(mid, m.logView(logRows-2)...)
 
 	all := append(top, mid...)
 	if m.height > 0 {
@@ -358,21 +366,11 @@ func (m model) diffView(events []server.Event, rows int) []string {
 	if sel < 0 {
 		return nil
 	}
-	keys := actionKeys(events[sel])
-	if keys == nil {
-		return m.eventDiff(events, sel, rows)
-	}
-	out := m.eventDiff(events, sel, rows-2)
-	action := "  " + keyBar(m.width-2, keys...)
-	if m.clipNote != "" && m.inputMode == "" {
-		action = cut("  "+m.clipNote, m.width)
-	}
-	return append(out, "", action)
+	return m.eventDiff(events, sel, rows)
 }
 
 // eventDiff shows the texts of request events[i] in at most rows lines, or
-// all of them with unlimited rows. The dashboard adds the keys for it
-// (actionLine); the full view has them in its key bar.
+// all of them with unlimited rows. The keys for it are in the key bar.
 func (m model) eventDiff(events []server.Event, i, rows int) []string {
 	e := events[i]
 	from, chainWarning := chainNote(events, i)
@@ -525,10 +523,10 @@ func (m model) block(label, text string, rows int) []string {
 	return out
 }
 
-// dashboardLogs are the log lines worth the room: problems. The header shows
-// the engine's state, and the list how each request went.
+// dashboardLogs are the log lines worth the room: the list of requests shows
+// how each one went, unless it failed.
 func (m model) dashboardLogs() []LogLine {
-	return slices.DeleteFunc(m.opt.State.Logs(), func(l LogLine) bool { return !l.Err })
+	return slices.DeleteFunc(m.opt.State.Logs(), func(l LogLine) bool { return l.Request && !l.Err })
 }
 
 func (m model) logView(rows int) []string {

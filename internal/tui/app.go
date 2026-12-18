@@ -104,6 +104,8 @@ type model struct {
 	explains   map[string]*explanation // by request ID; only in memory, like the texts
 	help       bool                    // the help screen is open
 	clipNote   string                  // the last copy or paste result, until the next key
+	style      *style                  // a style chosen for a result, not sent yet
+	run        *styleRun               // a style that was sent, while its steps run
 
 	// full view of one request, open while detailID is set
 	detailID     string
@@ -207,6 +209,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tickMsg:
 		m.syncSelection()
+		m = m.advance()
 		return m, tick()
 	case startedMsg:
 		m.starting = false
@@ -415,7 +418,12 @@ func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case "?":
 		m.help = true
+	case "esc":
+		m.style = nil
 	case "enter":
+		if m.style != nil {
+			return m.sendStyle(), nil
+		}
 		if sel >= 0 {
 			m.detailID, m.detailScroll = events[sel].ID, 0
 		}
@@ -426,7 +434,7 @@ func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "w":
 		return m.explain(m.selectedID)
 	case "s", "g", "t":
-		return m.adjust(m.selectedID, adjustKeys[msg.String()])
+		return m.chooseStyle(m.selectedID, msg.String()), nil
 	case "e":
 		m.reuse(m.selectedID)
 	case "ctrl+v", "super+v":
@@ -468,7 +476,7 @@ func (m model) detailKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "w":
 		return m.explain(m.detailID)
 	case "s", "g", "t":
-		return m.adjust(m.detailID, adjustKeys[msg.String()])
+		return m.chooseStyle(m.detailID, msg.String()), nil
 	case "e":
 		m.reuse(m.detailID)
 		return m, nil

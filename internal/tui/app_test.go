@@ -30,6 +30,7 @@ type fakeBackend struct {
 	startErr error
 	started  []Choice
 	tries    []string
+	quiet    bool   // Try adds no event: the test adds them
 	last     Choice // what Last returns
 	// Explain's calls and its error.
 	explained  []string
@@ -70,6 +71,9 @@ func (f *fakeBackend) Explain(text, corrected string) (string, error) {
 }
 func (f *fakeBackend) Try(mode engine.Mode, text string) {
 	f.tries = append(f.tries, string(mode)+":"+text)
+	if f.quiet {
+		return
+	}
 	out, _ := engine.Fake{}.Correct(context.Background(), engine.Request{Mode: mode, Text: text})
 	f.state.AddEvent(server.Event{ID: "r1", Mode: mode, Start: time.Now(), Input: text, Output: out.Text})
 }

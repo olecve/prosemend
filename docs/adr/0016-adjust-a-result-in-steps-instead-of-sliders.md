@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted, partially superseded by [ADR 0017](0017-choose-a-style-then-send-it.md): the keys choose a style, and `enter` sends it
 
 ## Context and Problem Statement
 
