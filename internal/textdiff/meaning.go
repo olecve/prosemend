@@ -77,11 +77,24 @@ func negations(s string) int {
 // and "unlocked" are a few letters apart, but not a typo fix.
 var opposites = []string{"un", "in", "im", "il", "ir", "dis", "non", "mis"}
 
+// notOpposites are common words that start with one of the opposites and
+// another word, but do not mean its opposite: "stall" to "install" is a
+// fix of the wrong word.
+var notOpposites = map[string]bool{
+	"install": true, "inside": true, "inform": true, "invest": true, "insist": true, "intend": true,
+	"invent": true, "import": true, "impress": true, "impose": true, "mistake": true, "discover": true,
+	"display": true, "dispose": true, "disclose": true, "discount": true, "distress": true, "income": true,
+	"insight": true, "instead": true,
+}
+
 // isOpposite reports whether one of a and b is the other with an opposite
 // prefix. Both are lower case.
 func isOpposite(a, b string) bool {
 	if len(a) > len(b) {
 		a, b = b, a
+	}
+	if notOpposites[b] {
+		return false
 	}
 	for _, p := range opposites {
 		if b == p+a {

@@ -135,6 +135,8 @@ func TestMeaningChange(t *testing.T) {
 		{"Call me at 5 pm", "Call me at 5 p.m.", ""},
 		{"Keep the door locked", "Keep the door unlocked", "turns a word into its opposite"},
 		{"I go to the shop", "I go into the shop", ""},
+		{"I need to stall the app first", "I need to install the app first.", ""},
+		{"It is side the box", "It is inside the box.", ""},
 	}
 	for _, c := range cases {
 		if got := MeaningChange(c.a, c.b); got != c.want {
