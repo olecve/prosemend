@@ -130,3 +130,18 @@ func TestPasteOnTheDashboardOpensTheBox(t *testing.T) {
 		t.Error("a paste on the help screen opened the box")
 	}
 }
+
+// A text the server would refuse stays in the box, with the reason; a blank
+// one is not sent.
+func TestTooLongTextStaysInTheBox(t *testing.T) {
+	f := &fakeBackend{}
+	m := newTestModel(f, &Choice{Fake: true})
+	m = send(m, tea.PasteMsg{Content: strings.Repeat("word ", server.MaxText/5+1)}, key("enter"))
+	if s := screenText(m); len(f.tries) != 0 || m.inputMode == "" || !strings.Contains(s, "larger than 64 KB") {
+		t.Errorf("tries %d, box open %v:\n%s", len(f.tries), m.inputMode != "", s)
+	}
+	m = send(m, key("esc"), key("f"), tea.PasteMsg{Content: "  \n "}, key("enter"))
+	if len(f.tries) != 0 || m.inputMode != "" {
+		t.Errorf("blank text: tries %q, box open %v", f.tries, m.inputMode != "")
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/olecve/prosemend/internal/engine"
+	"github.com/olecve/prosemend/internal/server"
 )
 
 // The try-it box: a text area on the dashboard for the text to fix or polish.
@@ -96,7 +97,7 @@ func newInput() textarea.Model {
 	t := textarea.New()
 	t.Prompt = "┃ "
 	t.ShowLineNumbers = false
-	t.CharLimit = 0 // the server refuses a text that is too long, and says so
+	t.CharLimit = 0 // enter says when a text is too long, and keeps it
 	t.MaxWidth = 0
 	t.DynamicHeight = true
 	// Without this, MaxHeight limits the text and not only the box.
@@ -216,7 +217,14 @@ func (m model) inputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.closeInput()
 		return m, nil
 	case "enter", "ctrl+enter", "super+enter":
-		if text := m.input.Value(); text != "" {
+		text := m.input.Value()
+		// The server would refuse it before it shows up in History, and the
+		// box would close without a word: keep the text and say why.
+		if len(text) > server.MaxText {
+			m.setNote(errStyle, fmt.Sprintf("the text is larger than %d KB; send a part of it", server.MaxText>>10))
+			return m, nil
+		}
+		if strings.TrimSpace(text) != "" {
 			m.opt.Backend.Try(m.inputMode, text)
 			m.follow, m.lastMode = true, m.inputMode
 			if m.inputStart == m.draft {
