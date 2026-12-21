@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -695,7 +696,61 @@ func (m model) explainBlock(e server.Event) []string {
 	case x.text == "":
 		return m.block("Why", warnStyle.Render("The model is explaining the changes…"), 0)
 	}
-	return m.block("Why (from the model, which can be wrong)", x.text, 0)
+	out := []string{"  " + dimStyle.Render("Why") + "   " + dimStyle.Italic(true).Render("the model can be wrong")}
+	for _, l := range whyLines(x.text, max(m.width-4, 10)) {
+		out = append(out, "    "+l)
+	}
+	return out
+}
+
+// whyLines lays out an explanation, "- "a" → "b": why", as a column of
+// changes and their reasons:
+//
+//	a → b      why
+//	added c    why, which wraps under
+//	           itself
+//
+// A line in another form, as a model may write, is shown as it is.
+func whyLines(text string, width int) []string {
+	type item struct{ change, why string }
+	var items []item
+	// A long change takes a line of its own rather than widening the column.
+	col, widest := 0, max(width/3, 8)
+	for _, l := range strings.Split(strings.TrimSpace(text), "\n") {
+		change, why, ok := strings.Cut(strings.TrimPrefix(l, "- "), ": ")
+		if !strings.HasPrefix(l, "- ") || !ok || !strings.ContainsAny(change, "\"“”") {
+			items = append(items, item{why: l})
+			continue
+		}
+		// Quotes stay around a mark alone: `added "."`.
+		plain := strings.NewReplacer(`"`, "", "“", "", "”", "").Replace(change)
+		word := strings.TrimPrefix(strings.TrimPrefix(plain, "added "), "removed ")
+		if strings.IndexFunc(word, unicode.IsLetter) >= 0 {
+			change = plain
+		}
+		items = append(items, item{change, strings.TrimSpace(why)})
+		if w := ansi.StringWidth(change); w <= widest {
+			col = max(col, w)
+		}
+	}
+	var out []string
+	for _, it := range items {
+		if it.change == "" {
+			out = append(out, wrap(it.why, width)...)
+			continue
+		}
+		reasons := wrap(it.why, max(width-col-3, 10))
+		first := boldStyle.Render(it.change)
+		if w := ansi.StringWidth(it.change); w <= col {
+			first += strings.Repeat(" ", col-w+3) + reasons[0]
+			reasons = reasons[1:]
+		}
+		out = append(out, first)
+		for _, r := range reasons {
+			out = append(out, strings.Repeat(" ", col+3)+r)
+		}
+	}
+	return out
 }
 
 // blocks shares rows lines between labelled blocks (from block with

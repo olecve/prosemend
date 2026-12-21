@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/olecve/prosemend/internal/engine"
 	"github.com/olecve/prosemend/internal/server"
@@ -31,7 +32,7 @@ func TestWhyExplainsTheChanges(t *testing.T) {
 	}
 	m = send(m, cmd())
 	s := screenText(m)
-	if len(f.explained) != 1 || f.explained[0] != "teh cat → The cat." || !strings.Contains(s, "Why (from the model") || !strings.Contains(s, "- because") {
+	if len(f.explained) != 1 || f.explained[0] != "teh cat → The cat." || !strings.Contains(s, "Why   the model can be wrong") || !strings.Contains(s, "- because") {
 		t.Errorf("explained %q:\n%s", f.explained, s)
 	}
 	if _, cmd := m.Update(key("w")); cmd != nil {
@@ -124,3 +125,24 @@ func TestDashboardHintsAtWhyAndKeepsRequestsOutOfTheLog(t *testing.T) {
 }
 
 func regexpMatch(re, s string) bool { return regexp.MustCompile(re).MatchString(s) }
+
+func TestWhyLinesPutChangesInAColumn(t *testing.T) {
+	text := `- "hey" → "Hey": A sentence starts with a capital letter.
+- added "the": Both of you know which meeting it is, so it is "the meeting".
+- "Each of the teams have" → "Each of the teams has": Each is one, so the verb is "has".
+- added ".": A sentence ends with a full stop.
+A note the model added.`
+	got := strings.Join(whyLines(text, 60), "\n")
+	want := strings.Join([]string{
+		"hey → Hey   A sentence starts with a capital letter.",
+		"added the   Both of you know which meeting it is, so it is",
+		`            "the meeting".`,
+		"Each of the teams have → Each of the teams has",
+		`            Each is one, so the verb is "has".`,
+		`added "."   A sentence ends with a full stop.`,
+		"A note the model added.",
+	}, "\n")
+	if ansi.Strip(got) != want {
+		t.Errorf("got\n%s\nwant\n%s", ansi.Strip(got), want)
+	}
+}

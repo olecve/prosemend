@@ -194,11 +194,12 @@ prosemend v0.0.5  ● ready  RAM 3.15 GB  gemma-3-4b-it-Q4_K_M.gguf   m models
   and turns into a green `✓ Copied to clipboard` there once it is copied.
 - **Log:** engine events and errors. How each request went is in the list above, so the log leaves that out; `-plain`
   prints all of it.
-- **Learning from your mistakes:** `w` (why) asks the model to explain each change in a line: what was
-  wrong and the rule, like `"has" → "have": With "I", "you", "we" and "they", use "have".` prosemend lists the
-  changes itself, so the model explains only what really changed. It takes a few seconds. Small models are often right
-  but not always: in a try with 8 texts, Gemma 3 4B and Llama 3.2 3B each got a line or two wrong, like a rule
-  turned around. Check a rule that surprises you. For a refused `fix`, it explains the answer that was not used.
+- **Learning from your mistakes:** `w` (why) asks the model to explain each change: what was wrong and the
+  rule, with the words of your text. Each change is shown in bold with its reason next to it, like
+  `was → were   "We" is more than one, so the verb is "were".` prosemend lists the changes itself, so the model
+  explains only what really changed. It takes a few seconds. Small models are often right but not always: on 6 made-up
+  texts, Gemma 3 4B got one or two lines wrong and Llama 3.2 3B about three, like "We" called one person. Check a rule
+  that surprises you. For a refused `fix`, it explains the answer that was not used.
 - **Adjusting a result:** choose a style under the result, then apply it. `s` chooses "shorter", `g` "friendlier"
   and `t` "more formal"; `g` and `t` replace each other, and a key again takes it back. A chosen one is lit with a
   `✓`, and the last line says `enter apply  esc cancel  friendlier → shorter`. The result goes through `friendly` or `formal`,
