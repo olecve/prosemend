@@ -235,7 +235,8 @@ Keep that in an edited prompt, or the model may answer a question instead of cor
 
 ## Mac app
 
-`Prosemend.app` is a menu bar app that runs prosemend for you and opens a panel for the selected text, in any app
+`Prosemend.app` is a menu bar app that runs prosemend for you, with a window to paste or write a text in, and a panel
+for the selected text in any app
 ([ADR 0018](docs/adr/0018-a-native-macos-app-that-runs-the-server-and-opens-a-panel.md)). It is new: try it, and say
 what is odd.
 
@@ -246,11 +247,16 @@ open dist/Prosemend.app
 
 1. Choose a model once in the dashboard (`./dist/prosemend`), then quit it. The app starts the model that loaded last
    (`prosemend -plain -engine last`), and stops it when you quit the app.
-2. Select some text in any app and press `⌃⌥F` (Control-Option-F). The first time, macOS asks for the
+2. The window opens with the app, and again from **Open prosemend** in the menu bar or a click on the Dock icon.
+   Paste or write a text and press `⌘↩`. The result shows below as a diff: removed words struck through in red, added
+   ones underlined in green. The mode buttons, or `⌘1` to `⌘5`, try fix, polish, shorter, friendlier and more formal on
+   the same text; each is asked once, until the text changes. **Copy Result** (`⌘⇧C`), **Why** (`⌘I`) and **Edit the
+   Result** (`⌘E`, the result goes into the box) are below it. The window needs no permission. While it is open, the
+   app is in the Dock and in `⌘Tab`.
+3. Or select some text in any app and press `⌃⌥F` (Control-Option-F). With nothing selected, it opens the window. The first time, macOS asks for the
    **Accessibility** permission: turn on Prosemend in System Settings → Privacy & Security → Accessibility, then press
    `⌃⌥F` again. The app needs it to press Copy and Paste in the other app.
-3. The panel shows the fix as a diff: removed words struck through in red, added ones underlined in green, and a
-   refused fix or a warning in orange. `f` `p` `s` `g` `t` try fix, polish, shorter, friendlier and more formal on the
+4. The panel shows the fix as a diff, as the window does, with a refused fix or a warning in orange. `f` `p` `s` `g` `t` try fix, polish, shorter, friendlier and more formal on the
    same text, as in the dashboard; each is asked once. `w` explains the changes. `Enter` replaces the selection,
    `⌘C` copies the result, and `Esc` or a click elsewhere closes the panel without changing anything.
 
@@ -326,7 +332,7 @@ make macos-test  # the Mac app's tests (swift test in macos/)
 make macos-app   # dist/Prosemend.app
 ```
 
-`Prosemend --render out.png` (the program inside `Prosemend.app/Contents/MacOS`) draws the panel with a made-up
+`Prosemend --render out.png` (the program inside `Prosemend.app/Contents/MacOS`) draws the panel (or the window, with "window" in the file name) with a made-up
 text into a picture, to check its look without the Accessibility permission.
 
 `make eval` measures how a running prosemend does with a model: it sends the made-up texts in

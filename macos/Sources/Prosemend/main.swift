@@ -2,13 +2,16 @@ import AppKit
 import ProsemendKit
 import SwiftUI
 
-/// The app: a menu bar item, the server it runs, and the panel the hot key
-/// opens. No Dock icon (LSUIElement), as it is a helper.
+/// The app: a menu bar item, the server it runs, a window to paste a text
+/// in, and the panel the hot key opens. It has a Dock icon only while the
+/// window is open (LSUIElement).
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     let server = Supervisor()
     lazy var model = PanelModel(client: server.client)
     let panel = Panel()
+    /// The window has its own text, apart from the panel's.
+    lazy var writer = WriteWindow(model: PanelModel(client: server.client), server: server)
     var item: NSStatusItem!
     var hotKey: HotKey?
     /// Where the panel's top left corner goes, as it grows with its content.
@@ -31,7 +34,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         hotKey = HotKey(code: k.code, modifiers: k.modifiers) { [weak self] in
             Task { @MainActor in await self?.fixSelection() }
         }
+        NSApp.mainMenu = mainMenu()
         server.start()
+        writer.show()
+    }
+
+    /// A click on the Dock icon, or opening the app again, shows the window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        writer.show()
+        return false
+    }
+
+    /// mainMenu is the app's menu while the window is open, and gives the
+    /// text box its usual keys: ⌘Z, ⌘X, ⌘C, ⌘V, ⌘A.
+    private func mainMenu() -> NSMenu {
+        let main = NSMenu()
+        func submenu(_ title: String, _ items: [NSMenuItem]) {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            let menu = NSMenu(title: title)
+            items.forEach(menu.addItem)
+            item.submenu = menu
+            main.addItem(item)
+        }
+        func item(_ title: String, _ action: String, _ key: String, _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+            let i = NSMenuItem(title: title, action: Selector(action), keyEquivalent: key)
+            i.keyEquivalentModifierMask = mods
+            return i
+        }
+        submenu("prosemend", [item("Close Window", "performClose:", "w"), item("Quit prosemend", "terminate:", "q")])
+        submenu("Edit", [
+            item("Undo", "undo:", "z"), item("Redo", "redo:", "z", [.command, .shift]), .separator(),
+            item("Cut", "cut:", "x"), item("Copy", "copy:", "c"), item("Paste", "paste:", "v"),
+            item("Select All", "selectAll:", "a"),
+        ])
+        return main
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -46,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         status.isEnabled = false
         menu.addItem(status)
         menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Open prosemend", action: #selector(openWindow), keyEquivalent: ""))
         let fix = NSMenuItem(title: "Fix Selected Text (\(HotKey.fixKey.label))", action: #selector(fixFromMenu), keyEquivalent: "")
         if hotKey == nil { fix.title = "Fix Selected Text (\(HotKey.fixKey.label) is taken by another app)" }
         menu.addItem(fix)
@@ -66,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
+    @objc func openWindow() { writer.show() }
     @objc func openDashboard() { server.openDashboard() }
     @objc func restart() { server.restart() }
 
@@ -76,15 +114,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         guard Selection.allowed(prompt: true) else {
             model.reset("")
             model.message = "prosemend needs the Accessibility permission to copy the selected text and paste the result. "
-                + "Turn on Prosemend in System Settings → Privacy & Security → Accessibility, then press \(HotKey.fixKey.label) again."
+                + "Turn on Prosemend in System Settings → Privacy & Security → Accessibility, then press \(HotKey.fixKey.label) again. "
+                + "Or paste the text in the window: Open prosemend, in the menu bar."
             model.askAccess = true
             showPanel()
             return
         }
         guard let text = await Selection.read(), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            model.reset("")
-            model.message = "Select some text first, then press \(HotKey.fixKey.label)."
-            showPanel()
+            // Nothing selected: the window, to paste or write a text in.
+            writer.show()
             return
         }
         model.reset(text)
@@ -155,7 +193,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 }
 
 /// render draws the panel with a made-up text into a PNG file, to check its
-/// look without the Accessibility permission: Prosemend --render out.png
+/// look without the Accessibility permission: Prosemend --render out.png, or
+/// the window with a file name that has "window" in it.
 @MainActor
 func render(to path: String) {
     let server = Supervisor()
@@ -169,7 +208,16 @@ func render(to path: String) {
     - "dont" → "doesn't": "She" is one person, so it is "doesn't".
     """)
     model.note = "✓ Copied to clipboard"
-    let view = PanelView(model: model, server: server).padding(20).background(Color(white: 0.85))
+    let window = path.contains("window")
+    model.draft = model.original
+    let view = Group {
+        if window {
+            WriteView(model: model, server: server).frame(width: 680, height: 640)
+        } else {
+            PanelView(model: model, server: server)
+        }
+    }
+    .padding(20).background(Color(white: 0.85))
     let r = ImageRenderer(content: view)
     r.scale = 2
     guard let img = r.nsImage, let tiff = img.tiffRepresentation,

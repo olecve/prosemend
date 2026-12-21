@@ -53,6 +53,9 @@ final class PanelModel: ObservableObject {
     /// A message in place of a result, like "Select some text first".
     @Published var message: String?
     @Published var askAccess = false
+    /// The window's text box. Not a SwiftUI @State: that is a macro, and its
+    /// plugin comes only with Xcode, not with the Command Line Tools.
+    @Published var draft = ""
 
     let client: Client
     init(client: Client) { self.client = client }
@@ -125,8 +128,7 @@ struct PanelView: View {
                 }
             } else {
                 modes
-                result
-                if let why = model.why { whyList(why) }
+                ResultView(model: model, scrollHeight: 260)
             }
             Divider()
             footer
@@ -163,66 +165,6 @@ struct PanelView: View {
         }
     }
 
-    @ViewBuilder private var result: some View {
-        if model.running.contains(model.mode) {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text(model.mode.working).foregroundStyle(.secondary)
-            }
-        } else if let err = model.errors[model.mode] {
-            Label(err, systemImage: "xmark.octagon").foregroundStyle(.red)
-        } else if let r = model.current {
-            // A long result scrolls; a short one, most of them, is just text.
-            if r.text.count + model.original.count > 900 || r.text.filter({ $0 == "\n" }).count > 8 {
-                ScrollView { diffView(r) }.frame(height: 260)
-            } else {
-                diffView(r)
-            }
-            if r.rejected {
-                Label("Kept your text: the answer \(r.reason), which fix does not allow.", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-            } else if !r.warning.isEmpty {
-                Label("Check the result: \(r.warning)", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-            }
-            Text(r.text == model.original ? "No changes" : "\(changes(r)) · \(seconds(r.ms))")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        if model.whyRunning {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("The model is explaining the changes…").foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private func diffView(_ r: Correction) -> some View {
-        Text(diffText(r))
-            .font(.body)
-            .lineSpacing(2)
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func whyList(_ lines: [WhyLine]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Why").font(.subheadline.bold())
-                Text("the model can be wrong").font(.caption).italic().foregroundStyle(.secondary)
-            }
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 4) {
-                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    GridRow {
-                        Text(line.change).bold()
-                        Text(line.reason)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
-        }
-    }
-
     private var footer: some View {
         HStack(spacing: 14) {
             key("⏎", "Replace")
@@ -245,37 +187,6 @@ struct PanelView: View {
         }
     }
 
-    /// The result with removed words struck through in red and added ones
-    /// in green, underlined for those who cannot tell red from green.
-    private func diffText(_ r: Correction) -> AttributedString {
-        var out = AttributedString()
-        for part in wordDiff(model.original, r.text) {
-            switch part {
-            case let .same(s):
-                out += AttributedString(s)
-            case let .removed(s):
-                var a = AttributedString(s)
-                a.foregroundColor = .red
-                a.strikethroughStyle = .single
-                out += a
-            case let .added(s):
-                var a = AttributedString(s)
-                a.foregroundColor = .green
-                a.underlineStyle = .single
-                out += a
-            }
-        }
-        return out
-    }
-
-    private func changes(_ r: Correction) -> String {
-        let n = changeCount(wordDiff(model.original, r.text))
-        return n == 1 ? "1 change" : "\(n) changes"
-    }
-
-    private func seconds(_ ms: Int) -> String {
-        ms < 1000 ? "\(ms) ms" : String(format: "%.1f s", Double(ms) / 1000)
-    }
 }
 
 /// Panel floats over every app without taking the focus from it, so the
