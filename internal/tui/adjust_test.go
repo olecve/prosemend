@@ -71,7 +71,7 @@ func TestChainShowsWhereItCameFromAndWarnsAgainstTheStart(t *testing.T) {
 	f.state.AddEvent(server.Event{ID: "r3", Mode: engine.ModeShorten, Input: "We will pay $1,200 on Friday.", Output: "Payment: $1,200, Friday."})
 	m = send(m, tickMsg(time.Now()))
 	s := screenText(m)
-	for _, want := range []string{"← r2", "Before (the result of r2)", "Compared with your text in r1: a number changed, a currency sign"} {
+	for _, want := range []string{"← r2", "↳r2  formal", "↳r3  shorten", "Before (the result of r2)", "Compared with your text in r1: a number changed, a currency sign"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q:\n%s", want, s)
 		}

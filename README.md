@@ -162,8 +162,8 @@ prosemend v0.0.5  ● ready  RAM 3.15 GB  gemma-3-4b-it-Q4_K_M.gguf   m models
   driver. Some `llama-server` builds do not print that line; then only the RAM shows. When `llama-server` stops by
   itself, the header says so: `m`, then `enter`, starts it again. The API's address is on the help screen (`?`).
 - **History:** every request, from `f`/`p` or the Quick Action, with what changed: `-6 +7` words, `same`, `kept`
-  (a `fix` that kept the original), `error`, or a spinner and its time while it runs. `⚠` marks a result to check.
-  From 120 columns, it shows the start of each text too. `↑↓` selects one. In a window narrower than 100 columns,
+  (a `fix` that kept the original), `error`, or a spinner while it runs. `⚠` marks a result to check, and `↳r4`
+  a step on an earlier result. From 120 columns, it shows the start of each text too, or `← r3` for a step. `↑↓` selects one. In a window narrower than 100 columns,
   History is one line, `History ‹ 3 of 4 ›`, above the main view.
 - **The selected request:** a heading with its mode, the time, its length in words and its tone, then the original
   with removed words in red and struck through, the fixed text with added words in green and underlined, why (after

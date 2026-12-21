@@ -397,12 +397,18 @@ func (m model) historyRows(events []server.Event, sel, rows int) []string {
 		if i == sel {
 			mark = cursorStyle.Render("▸ ")
 		}
-		row := mark + fmt.Sprintf("%-4s %-9s", e.ID, e.Mode) + shortSummary(e)
+		// A step on an earlier result is marked, "↳r3", and shows where it
+		// came from in place of the start of its text.
+		id, start := e.ID, strings.Join(strings.Fields(e.Input), " ")
+		if p := parent(events, i); p >= 0 {
+			id, start = "↳"+e.ID, "← "+events[p].ID
+		}
+		row := mark + fmt.Sprintf("%-4s %-9s", id, e.Mode) + shortSummary(e)
 		if hw > 24 {
-			row = mark + fmt.Sprintf("%-4s %-9s", e.ID, e.Mode) + pad(shortSummary(e), 9)
+			row = mark + fmt.Sprintf("%-4s %-9s", id, e.Mode) + pad(shortSummary(e), 9)
 		}
 		if rest := hw - 1 - ansi.StringWidth(row); rest > 4 {
-			row += dimStyle.Render(cut(strings.Join(strings.Fields(e.Input), " "), rest))
+			row += dimStyle.Render(cut(start, rest))
 		}
 		out = append(out, cut(row, hw-1))
 	}
@@ -412,8 +418,8 @@ func (m model) historyRows(events []server.Event, sel, rows int) []string {
 // shortSummary is how a request went, in a few cells.
 func shortSummary(e server.Event) string {
 	switch {
-	case e.Running:
-		return warnStyle.Render(spinner() + " " + seconds(time.Since(e.Start)))
+	case e.Running: // the time is in the main view
+		return warnStyle.Render(spinner())
 	case e.Err != nil:
 		return errStyle.Render("error")
 	case e.Rejected:
