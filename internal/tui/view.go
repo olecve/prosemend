@@ -335,7 +335,7 @@ func (m model) actionArea(events []server.Event, sel int) []string {
 	// A note about the last key, like "copied", is in the rule.
 	out := []string{rule(m.width)}
 	if m.clipNote != "" && m.inputMode == "" {
-		out[0] = cut(dimStyle.Render("── ")+m.clipNote+" "+rule(m.width), m.width)
+		out[0] = m.noteStyle.Bold(true).Reverse(true).Render(pad(" ! "+m.clipNote, m.width))
 	}
 	if m.inputMode != "" {
 		return append(out, m.composerKeys())
@@ -783,7 +783,7 @@ func (m model) detailLines() (top string, lines []string, rows int) {
 		summary = fmt.Sprintf("%.0f tok/s  ", e.TokensPerSec) + summary
 	}
 	if m.clipNote != "" {
-		summary = m.clipNote
+		summary = m.noteText()
 	}
 	top = cut(m.header()+"  "+boldStyle.Render("Request "+e.ID)+dimStyle.Render(fmt.Sprintf("  %s  %s  %s  ", e.Mode, e.Start.Format("15:04:05"), seconds(d)))+summary, m.width)
 	lines = m.eventDiff(events, i, unlimited)[1:] // the heading is in top

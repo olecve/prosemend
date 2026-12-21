@@ -91,10 +91,10 @@ func (m model) chooseStyle(id, key string) model {
 	case i < 0:
 		return m
 	case m.run != nil:
-		m.clipNote = warnStyle.Render("wait for the style that is running")
+		m.setNote(warnStyle, "wait for the style that is running")
 		return m
 	case events[i].Running || resultText(events[i]) == "":
-		m.clipNote = warnStyle.Render("no result to adjust yet")
+		m.setNote(warnStyle, "no result to adjust yet")
 		return m
 	}
 	st := style{id: id}
@@ -166,7 +166,7 @@ func (m model) advance() model {
 			m.selectedID = e.ID
 			return m
 		case e.Err != nil:
-			m.clipNote = errStyle.Render(fmt.Sprintf("%s failed in %s, so the style stopped there", mode, e.ID))
+			m.setNote(errStyle, fmt.Sprintf("%s failed in %s, so the style stopped there", mode, e.ID))
 			m.run, m.selectedID = nil, e.ID
 			return m
 		}
@@ -176,7 +176,7 @@ func (m model) advance() model {
 		events := m.opt.State.Events()
 		m.selectedID, m.follow = r.last, selectedIndex(events, r.last) == len(events)-1
 		if i := selectedIndex(events, r.from); i >= 0 && r.text == resultText(events[i]) {
-			m.clipNote = warnStyle.Render("the model keeps this text as it is; try another style, or e to edit it")
+			m.setNote(warnStyle, "the model keeps this text as it is; try another style, or e to edit it")
 		}
 		m.run = nil
 	}

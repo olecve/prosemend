@@ -55,7 +55,7 @@ func (m model) copyResult(id string) (tea.Model, tea.Cmd) {
 	}
 	switch e := events[i]; {
 	case e.Output == "":
-		m.clipNote = warnStyle.Render("no result to copy")
+		m.setNote(warnStyle, "no result to copy")
 		return m, nil
 	case e.Rejected:
 		return m, copyRequestText(e.Output, copyRef{e.ID, "original"})
@@ -250,7 +250,7 @@ func (m model) inputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // one does, and the text, in at most rows lines: a short screen keeps the
 // text and the modes.
 func (m model) composer(rows int) []string {
-	note := m.clipNote
+	note := m.noteText()
 	if n := m.input.LineCount(); note == "" && n > 1 {
 		note = dimStyle.Render(fmt.Sprintf("line %d of %d", m.input.Line()+1, n))
 	}

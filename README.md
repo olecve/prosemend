@@ -172,7 +172,7 @@ prosemend v0.0.5  ● ready  RAM 3.15 GB  gemma-3-4b-it-Q4_K_M.gguf   m models
   spinner is where the result will be. A long text is cut to fit; `enter` opens the selected request in full, with
   the generation speed in tokens per second, to scroll with `↑↓`, `pgup`/`pgdn` and `home`/`end`, and `esc` goes back.
 - **Keys:** at the bottom of the main view: those for the selected request, its style, then those for the whole app.
-  A note like "nothing to explain" shows in the line above them. `v` (prompts) is on the help screen.
+  A note like "no changes to explain" or "cannot copy" shows as a colored bar above them, until the next key. `v` (prompts) is on the help screen.
 - **Log:** the last three lines of engine events and errors, fewer in a short window. How each request went is in
   History, so the log leaves that out; `-plain` prints all of it.
 

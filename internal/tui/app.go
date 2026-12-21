@@ -14,6 +14,7 @@ import (
 
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	dl "github.com/olecve/prosemend/internal/download"
 	"github.com/olecve/prosemend/internal/engine"
@@ -103,7 +104,8 @@ type model struct {
 	lastMode   engine.Mode             // what was sent last; a paste on the dashboard opens the box with it
 	explains   map[string]*explanation // by request ID; only in memory, like the texts
 	help       bool                    // the help screen is open
-	clipNote   string                  // the last copy or paste result, until the next key
+	clipNote   string                  // a note on the last key, like "no text to paste", until the next key
+	noteStyle  lipgloss.Style          // its color
 	copied     copyRef                 // the request text copied last, until the next key
 	style      *style                  // a style chosen for a result, not sent yet
 	run        *styleRun               // a style that was sent, while its steps run
@@ -270,7 +272,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.pasteInput(msg.Content)
 		case m.screen != screenDashboard || m.help || m.promptMode != "":
 		case strings.TrimSpace(msg.Content) == "":
-			m.clipNote = warnStyle.Render("no text to paste")
+			m.setNote(warnStyle, "no text to paste")
 		default:
 			m.detailID = ""
 			m.openInput(m.lastMode, msg.Content)
@@ -280,11 +282,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case copiedMsg:
 		switch {
 		case msg.err != nil:
-			m.clipNote = errStyle.Render("cannot copy: " + msg.err.Error())
+			m.setNote(errStyle, "cannot copy: "+msg.err.Error())
 		case msg.from.id != "":
 			m.copied = msg.from // its label says so
 		default:
-			m.clipNote = okStyle.Render(msg.note)
+			m.setNote(okStyle, msg.note)
 		}
 	case explainedMsg:
 		m.explains[msg.id] = &explanation{text: msg.text, err: msg.err}
@@ -294,7 +296,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.opt.State.RequestLogf("%s explained: %s", msg.id, seconds(msg.took))
 		}
 	case pasteFailedMsg:
-		m.clipNote = errStyle.Render("cannot paste: " + msg.err.Error())
+		m.setNote(errStyle, "cannot paste: "+msg.err.Error())
 	case tea.KeyPressMsg:
 		m.clipNote, m.copied = "", copyRef{}
 		copying := m.inputMode != "" && m.input.HasSelection()
@@ -584,4 +586,18 @@ func (it item) label() string {
 		return "Fake engine (no model, for testing)"
 	}
 	return filepath.Base(it.choice.Model)
+}
+
+// setNote sets the note on the last key, in the color of st: okStyle,
+// warnStyle or errStyle.
+func (m *model) setNote(st lipgloss.Style, text string) {
+	m.clipNote, m.noteStyle = text, st
+}
+
+// noteText is the note on the last key, in its color, or "".
+func (m model) noteText() string {
+	if m.clipNote == "" {
+		return ""
+	}
+	return m.noteStyle.Render(m.clipNote)
 }

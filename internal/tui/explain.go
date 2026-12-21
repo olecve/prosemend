@@ -48,7 +48,7 @@ func (m model) explain(id string) (tea.Model, tea.Cmd) {
 	to := corrected(e)
 	switch x := m.explains[id]; {
 	case to == "":
-		m.clipNote = warnStyle.Render("no changes to explain")
+		m.setNote(warnStyle, "no changes to explain")
 		return m, nil
 	case x != nil && x.err == nil:
 		return m, nil // asked already; an error can be retried
