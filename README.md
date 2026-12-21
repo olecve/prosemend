@@ -248,8 +248,8 @@ open dist/Prosemend.app
 1. Choose a model once in the dashboard (`./dist/prosemend`), then quit it. The app starts the model that loaded last
    (`prosemend -plain -engine last`), and stops it when you quit the app.
 2. The window opens with the app, and again from **Open prosemend** in the menu bar or a click on the Dock icon.
-   Paste or write a text and press `⌘↩`. The result shows below as a diff: removed words struck through in red, added
-   ones underlined in green. The mode buttons, or `⌘1` to `⌘5`, try fix, polish, shorter, friendlier and more formal on
+   Paste or write a text and press `⌘↩`. The result shows below as in the dashboard: **Original** with the removed
+   words struck through in red, then **Fixed** (or Polished, Result) with the added ones underlined in green. The mode buttons, or `⌘1` to `⌘5`, try fix, polish, shorter, friendlier and more formal on
    the same text; each is asked once, until the text changes. **Copy Result** (`⌘⇧C`), **Why** (`⌘I`) and **Edit the
    Result** (`⌘E`, the result goes into the box) are below it. The window needs no permission. While it is open, the
    app is in the Dock and in `⌘Tab`.

@@ -42,3 +42,14 @@ private func show(_ parts: [DiffPart]) -> String {
     #expect(changeCount(wordDiff("same", "same")) == 0)
     #expect(changeCount(wordDiff("a b c", "x b y")) == 2)
 }
+
+@Test func sidesMarkEachTextOnItsOwn() {
+    let s = sides("teh cat", "the cat")
+    #expect(show(s.old) == "[-teh-] cat")
+    #expect(show(s.new) == "{+the+} cat")
+    let t = sides("we was waiting\nfor answer", "We were waiting\nfor an answer.")
+    #expect(show(t.old) == "[-we was-] waiting\nfor [-answer-]")
+    #expect(show(t.new) == "{+We were+} waiting\nfor {+an answer.+}")
+    #expect(sides("same", "same").old == [.same("same")])
+    #expect(sides("a b", "a c", maxCells: 1).new == [.same("a c")])
+}

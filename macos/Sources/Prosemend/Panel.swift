@@ -27,6 +27,15 @@ enum Mode: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The name of the result, as in the dashboard.
+    var resultLabel: String {
+        switch self {
+        case .fix: return "Fixed"
+        case .polish: return "Polished"
+        default: return "Result"
+        }
+    }
+
     var working: String {
         switch self {
         case .fix: return "Fixing…"
