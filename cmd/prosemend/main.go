@@ -177,7 +177,11 @@ func runServer(args []string) error {
 	fetch := func(ctx context.Context, rawURL, fileName string, progress func(done, total int64)) (string, error) {
 		return downloader.Fetch(ctx, download.Request{URL: rawURL, Dir: *modelsDir, FileName: fileName}, progress)
 	}
-	return tui.Run(tui.Options{Backend: b, State: state, Version: version, Start: start, Download: fetch, Prompts: prompts})
+	// Bubble Tea ends on SIGINT and SIGTERM, but a closed terminal sends
+	// SIGHUP, which would end prosemend before b.Close stops llama-server.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGHUP)
+	defer stop()
+	return tui.Run(tui.Options{Context: ctx, Backend: b, State: state, Version: version, Start: start, Download: fetch, Prompts: prompts})
 }
 
 // runPlain starts the engine and prints log lines until interrupted. It

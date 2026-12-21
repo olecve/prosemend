@@ -23,6 +23,8 @@ import (
 
 // Options configure the UI.
 type Options struct {
+	// Context ends the UI when it is done, like a terminal that closed.
+	Context context.Context
 	Backend Backend
 	State   *State
 	Version string
@@ -43,7 +45,14 @@ type DownloadFunc func(ctx context.Context, rawURL, fileName string, progress fu
 
 // Run shows the terminal UI until the user quits.
 func Run(opt Options) error {
-	_, err := tea.NewProgram(newModel(opt)).Run()
+	var opts []tea.ProgramOption
+	if opt.Context != nil {
+		opts = append(opts, tea.WithContext(opt.Context))
+	}
+	_, err := tea.NewProgram(newModel(opt), opts...).Run()
+	if opt.Context != nil && opt.Context.Err() != nil {
+		return nil // ended on purpose
+	}
 	return err
 }
 
