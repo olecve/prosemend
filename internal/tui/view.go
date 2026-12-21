@@ -361,7 +361,7 @@ func (m model) actionArea(events []server.Event, sel int) []string {
 	if sel >= 0 && !events[sel].Running {
 		e := events[sel]
 		keys := actionKeys(e)
-		if m.style == nil { // enter applies a chosen style
+		if m.style == nil || m.style.id != e.ID { // enter applies a style chosen here
 			keys = append(keys, "enter", "full view")
 		}
 		out = append(out, rowLabel("Result")+keyBar(m.width-labelWidth, keys...))

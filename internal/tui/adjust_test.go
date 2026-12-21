@@ -132,3 +132,24 @@ func TestStyleOnAKeptOriginalUsesTheOriginal(t *testing.T) {
 		t.Errorf("tries = %q", f.tries)
 	}
 }
+
+// A style is sent only from the request it was chosen for: on another one,
+// enter opens the full view.
+func TestEnterOnAnotherRequestOpensIt(t *testing.T) {
+	f := &fakeBackend{quiet: true}
+	m := newTestModel(f, &Choice{Fake: true})
+	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Input: "teh cat", Output: "the cat"})
+	f.state.AddEvent(server.Event{ID: "r2", Mode: engine.ModeFix, Input: "teh dog", Output: "the dog"})
+	m = send(m, tickMsg(time.Now()), key("s"), key("up"))
+	if s := screenText(m); !strings.Contains(s, "enter  full view") {
+		t.Errorf("no full view key on r1:\n%s", s)
+	}
+	m = send(m, key("enter"))
+	if len(f.tries) != 0 || m.detailID != "r1" {
+		t.Errorf("tries %q, full view of %q", f.tries, m.detailID)
+	}
+	m = send(m, key("esc"), key("down"), key("enter"))
+	if strings.Join(f.tries, " ") != "shorten:the dog" {
+		t.Errorf("back on r2: tries %q", f.tries)
+	}
+}

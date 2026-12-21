@@ -428,7 +428,8 @@ func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		m.style = nil
 	case "enter":
-		if m.style != nil {
+		// A style chosen for another request stays chosen there, unsent.
+		if m.style != nil && m.style.id == m.selectedID {
 			return m.sendStyle(), nil
 		}
 		if sel >= 0 {
