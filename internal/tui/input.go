@@ -23,16 +23,26 @@ var (
 
 // copiedMsg is the result of copying text to the clipboard.
 type copiedMsg struct {
-	note string // what to say when it worked
+	note string  // what to say when it worked, for a copy from the text box
+	from copyRef // what was copied, for a copy of a request's text
 	err  error
 }
+
+// copyRef names a text of a request: its result, its original or the
+// answer that fix did not use.
+type copyRef struct{ id, what string }
 
 // pasteFailedMsg says that the clipboard could not be read. A paste that
 // works arrives as a tea.PasteMsg, like a paste from the terminal.
 type pasteFailedMsg struct{ err error }
 
 func copyText(s, note string) tea.Cmd {
-	return func() tea.Msg { return copiedMsg{note, writeClipboard(s)} }
+	return func() tea.Msg { return copiedMsg{note: note, err: writeClipboard(s)} }
+}
+
+// copyRequestText copies a text of a request; its label then says so.
+func copyRequestText(s string, from copyRef) tea.Cmd {
+	return func() tea.Msg { return copiedMsg{from: from, err: writeClipboard(s)} }
 }
 
 // copyResult copies the result of the request with id as the model wrote it,
@@ -48,9 +58,9 @@ func (m model) copyResult(id string) (tea.Model, tea.Cmd) {
 		m.clipNote = warnStyle.Render("no result to copy")
 		return m, nil
 	case e.Rejected:
-		return m, copyText(e.Output, "copied the original")
+		return m, copyRequestText(e.Output, copyRef{e.ID, "original"})
 	default:
-		return m, copyText(e.Output, "copied")
+		return m, copyRequestText(e.Output, copyRef{e.ID, "result"})
 	}
 }
 
@@ -58,7 +68,7 @@ func (m model) copyResult(id string) (tea.Model, tea.Cmd) {
 func (m model) copyAnswer(id string) (tea.Model, tea.Cmd) {
 	events := m.opt.State.Events()
 	if i := selectedIndex(events, id); i >= 0 && events[i].Rejected {
-		return m, copyText(events[i].RejectedAnswer, "copied the answer")
+		return m, copyRequestText(events[i].RejectedAnswer, copyRef{events[i].ID, "answer"})
 	}
 	return m, nil
 }

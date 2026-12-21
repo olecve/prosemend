@@ -172,7 +172,7 @@ prosemend v0.0.5  ● ready  RAM 3.15 GB  gemma-3-4b-it-Q4_K_M.gguf   m models
   spinner is where the result will be. A long text is cut to fit; `enter` opens the selected request in full, with
   the generation speed in tokens per second, to scroll with `↑↓`, `pgup`/`pgdn` and `home`/`end`, and `esc` goes back.
 - **Keys:** at the bottom of the main view: those for the selected request, its style, then those for the whole app.
-  A note like "copied" shows in the line above them. `v` (prompts) is on the help screen.
+  A note like "nothing to explain" shows in the line above them. `v` (prompts) is on the help screen.
 - **Log:** the last three lines of engine events and errors, fewer in a short window. How each request went is in
   History, so the log leaves that out; `-plain` prints all of it.
 
@@ -189,7 +189,8 @@ prosemend v0.0.5  ● ready  RAM 3.15 GB  gemma-3-4b-it-Q4_K_M.gguf   m models
   clipboard, in the mode you used last. `enter` sends it, so paste, `enter`, `c` is the whole round.
 - **Copying the result:** `c` on the dashboard or in the full view copies the selected request's result with its own
   line breaks. Selecting it with the mouse would also copy the line breaks and spaces that the window adds. When `fix`
-  kept the original, `c` copies the original and `a` copies the answer it did not use.
+  kept the original, `c` copies the original and `a` copies the answer it did not use. The copy key is next to the text it copies,
+  and turns into a green `✓ Copied to clipboard` there once it is copied.
 - **Log:** engine events and errors. How each request went is in the list above, so the log leaves that out; `-plain`
   prints all of it.
 - **Learning from your mistakes:** `w` (why) asks the model to explain each change in a line: what was

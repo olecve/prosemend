@@ -285,9 +285,9 @@ func (m model) mainView(events []server.Event, sel, rows int) []string {
 			line = dimStyle.Render(fmt.Sprintf("History  ‹ %d of %d ›  ↑↓", sel+1, len(events)))
 		}
 		if rows < 8 {
-		return pane.workspace(events, sel, rows)
-	}
-	return append([]string{line, ""}, pane.workspace(events, sel, rows-2)...)
+			return pane.workspace(events, sel, rows)
+		}
+		return append([]string{line, ""}, pane.workspace(events, sel, rows-2)...)
 	}
 	left := append([]string{boldStyle.Render("History") + dimStyle.Render("  ↑↓"), ""}, m.historyRows(events, sel, rows-2)...)
 	work := pane.workspace(events, sel, rows)
@@ -588,8 +588,8 @@ func (m model) eventDiff(events []server.Event, i, rows int) []string {
 		chunks := textdiff.Words(e.Input, e.RejectedAnswer)
 		note(warnStyle, "⚠ The answer "+e.RejectReason+", which fix mode does not allow, so the original was kept.")
 		return append(out, m.blocks(rows,
-			m.block("Original (kept)", renderSide(chunks, textdiff.Delete), 0),
-			m.block("Answer (not used)", renderSide(chunks, textdiff.Insert), 0),
+			m.copyLabel(m.block("Original (kept)", renderSide(chunks, textdiff.Delete), 0), e.ID, "original", "c"),
+			m.copyLabel(m.block("Answer (not used)", renderSide(chunks, textdiff.Insert), 0), e.ID, "answer", "a"),
 			m.explainBlock(e))...)
 	}
 	if e.Warning != "" {
@@ -599,7 +599,7 @@ func (m model) eventDiff(events []server.Event, i, rows int) []string {
 		note(warnStyle, "⚠ "+chainWarning)
 	}
 	if e.Output == e.Input {
-		return append(out, m.blocks(rows, m.block("No changes", e.Input, 0), m.explainBlock(e))...)
+		return append(out, m.blocks(rows, m.copyLabel(m.block("No changes", e.Input, 0), e.ID, "result", "c"), m.explainBlock(e))...)
 	}
 	chunks := textdiff.Words(e.Input, e.Output)
 	var reasoning []string
@@ -608,7 +608,7 @@ func (m model) eventDiff(events []server.Event, i, rows int) []string {
 	}
 	return append(out, m.blocks(rows,
 		m.block(original, renderSide(chunks, textdiff.Delete), 0),
-		m.block(label, renderSide(chunks, textdiff.Insert), 0),
+		m.copyLabel(m.block(label, renderSide(chunks, textdiff.Insert), 0), e.ID, "result", "c"),
 		m.explainBlock(e),
 		reasoning)...)
 }
@@ -622,6 +622,19 @@ func measures(before, after string) string {
 		length = fmt.Sprintf("%d → %d words", wb, wa)
 	}
 	return dimStyle.Render(length+"  ·  casual ") + toneTrack(textdiff.Tone(before), textdiff.Tone(after)) + dimStyle.Render(" formal")
+}
+
+// copyLabel puts the copy key next to a block's label, "Fixed   c  copy",
+// or, right after it was pressed, "Fixed   ✓ Copied to clipboard": where the
+// eye is when copying.
+func (m model) copyLabel(block []string, id, what, key string) []string {
+	if m.copied == (copyRef{id, what}) {
+		done := map[string]string{"result": "Copied to clipboard", "original": "Original copied", "answer": "Answer copied"}[what]
+		block[0] += "  " + copiedStyle.Render(" ✓ "+done+" ")
+	} else {
+		block[0] += "  " + keyStyle.Render(" "+key+" ") + " copy"
+	}
+	return block
 }
 
 // actionKeys are the keys for the result of request e, as key bar pairs.

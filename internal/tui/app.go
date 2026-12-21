@@ -104,6 +104,7 @@ type model struct {
 	explains   map[string]*explanation // by request ID; only in memory, like the texts
 	help       bool                    // the help screen is open
 	clipNote   string                  // the last copy or paste result, until the next key
+	copied     copyRef                 // the request text copied last, until the next key
 	style      *style                  // a style chosen for a result, not sent yet
 	run        *styleRun               // a style that was sent, while its steps run
 
@@ -277,9 +278,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyboardEnhancementsMsg:
 		m.shiftEnter = msg.SupportsKeyDisambiguation()
 	case copiedMsg:
-		m.clipNote = okStyle.Render(msg.note)
-		if msg.err != nil {
+		switch {
+		case msg.err != nil:
 			m.clipNote = errStyle.Render("cannot copy: " + msg.err.Error())
+		case msg.from.id != "":
+			m.copied = msg.from // its label says so
+		default:
+			m.clipNote = okStyle.Render(msg.note)
 		}
 	case explainedMsg:
 		m.explains[msg.id] = &explanation{text: msg.text, err: msg.err}
@@ -291,7 +296,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pasteFailedMsg:
 		m.clipNote = errStyle.Render("cannot paste: " + msg.err.Error())
 	case tea.KeyPressMsg:
-		m.clipNote = ""
+		m.clipNote, m.copied = "", copyRef{}
 		copying := m.inputMode != "" && m.input.HasSelection()
 		if msg.String() == "ctrl+c" && !copying {
 			return m, tea.Quit

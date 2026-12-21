@@ -95,13 +95,13 @@ func TestCopyResultKeepsLineBreaks(t *testing.T) {
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Input: "teh", Output: want})
 	m = send(m, tea.WindowSizeMsg{Width: 50, Height: 30}, tickMsg(time.Now()))
 	m = press(t, m, "c")
-	if *clip != want || !strings.Contains(screenText(m), "copied") {
+	if *clip != want || !strings.Contains(screenText(m), "✓ Copied to clipboard") {
 		t.Errorf("dashboard: clipboard = %q\n%s", *clip, screenText(m))
 	}
 	*clip = ""
 	m = send(m, tea.WindowSizeMsg{Width: 80, Height: 30}, key("enter"))
 	m = press(t, m, "c")
-	if *clip != want || !strings.Contains(screenText(m), "copied") {
+	if *clip != want || !strings.Contains(screenText(m), "✓ Copied to clipboard") {
 		t.Errorf("full view: clipboard = %q\n%s", *clip, screenText(m))
 	}
 }

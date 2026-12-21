@@ -110,7 +110,7 @@ func TestDashboardHintsAtWhyAndKeepsRequestsOutOfTheLog(t *testing.T) {
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Input: "teh cat", Output: "the cat"})
 	m = send(m, tickMsg(time.Now()), tea.WindowSizeMsg{Width: 120, Height: 30})
 	s := screenText(m)
-	if !regexpMatch(`Original\n.*teh cat\n.*Fixed\n.*the cat`, s) {
+	if !regexpMatch(`Original\n.*teh cat\n.*Fixed   c  copy\n.*the cat`, s) {
 		t.Errorf("the result is not below the original:\n%s", s)
 	}
 	// The keys for the request are at the bottom, above the bar for all.

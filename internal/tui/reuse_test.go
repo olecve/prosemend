@@ -54,11 +54,11 @@ func TestCopyRefusedAnswer(t *testing.T) {
 	}
 	for _, where := range []string{"dashboard", "full view"} {
 		m = press(t, m, "a")
-		if *clip != "the answer" || !strings.Contains(screenText(m), "copied the answer") {
+		if *clip != "the answer" || !strings.Contains(screenText(m), "✓ Answer copied") {
 			t.Errorf("%s: clipboard = %q\n%s", where, *clip, screenText(m))
 		}
 		m = press(t, m, "c")
-		if *clip != "teh" || !strings.Contains(screenText(m), "copied the original") {
+		if *clip != "teh" || !strings.Contains(screenText(m), "✓ Original copied") {
 			t.Errorf("%s: clipboard = %q\n%s", where, *clip, screenText(m))
 		}
 		m = send(m, key("enter"))

@@ -26,6 +26,8 @@ var (
 	// Reverse swaps the theme's own text and background colors, which are
 	// readable together in every theme. A fixed pair like 0 on 7 is not.
 	keyStyle = lipgloss.NewStyle().Bold(true).Reverse(true)
+	// A text just copied: green, reversed for the same reason.
+	copiedStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("2")).Reverse(true)
 	// Removed words in the original and added words in the new text. Struck
 	// through and underlined too, for those who cannot tell red from green.
 	// No background: light themes have a dark red and green, and black text
