@@ -183,18 +183,47 @@ func (m model) advance() model {
 	return m
 }
 
-// styleLine is the line above the key bar while a style is chosen or
-// running, or "".
-func (m model) styleLine() string {
+// styleRows show the style for request e under its result, as two
+// switches with the choice lit: what s, g and t change, and enter sends.
+// While a style runs, they show its progress.
+func (m model) styleRows(e server.Event) []string {
 	switch {
 	case m.run != nil:
 		step := m.run.total - len(m.run.steps) + 1
-		return warnStyle.Render(fmt.Sprintf(" %s: making it %s, step %d of %d…", m.run.from, stepName[m.run.steps[0]], step, m.run.total))
-	case m.style != nil:
-		return boldStyle.Render(" "+m.style.id) + " make it " + cursorStyle.Render(m.style.String()) + "   " +
-			keyBar(m.width, "enter", "send", "s g t", "change", "esc", "cancel")
+		return []string{"", "  " + warnStyle.Render(fmt.Sprintf("Making it %s, step %d of %d…", stepName[m.run.steps[0]], step, m.run.total))}
+	case e.Running || e.Err != nil:
+		return nil
 	}
-	return ""
+	st := style{id: e.ID}
+	if m.style != nil && m.style.id == e.ID {
+		st = *m.style
+	}
+	choice := func(names []string, lit int) string {
+		var out []string
+		for i, n := range names {
+			if i == lit {
+				out = append(out, keyStyle.Render(" "+n+" "))
+			} else {
+				out = append(out, dimStyle.Render(" "+n+" "))
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	length := 0
+	if st.shorter {
+		length = 1
+	}
+	rows := []string{"",
+		"  " + dimStyle.Render("Length ") + choice([]string{"as is", "shorter"}, length) + dimStyle.Render("   s"),
+		"  " + dimStyle.Render("Tone   ") + choice([]string{"friendlier", "as is", "more formal"}, st.tone+1) + dimStyle.Render("   g t"),
+	}
+	if len(st.steps()) > 0 {
+		rows[1] += "      " + keyBar(0, "enter", "apply", "esc", "cancel")
+	}
+	for i := range rows {
+		rows[i] = cut(rows[i], m.width)
+	}
+	return rows
 }
 
 // toneTrack draws the tone as a slider: ● where the text is now, ○ where it

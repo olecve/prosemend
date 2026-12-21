@@ -185,7 +185,7 @@ func TestDashboardShowsWarning(t *testing.T) {
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFormal, Input: "pay 12", Output: "pay $12", Warning: "a currency sign changed"})
 	m = send(m, tickMsg(time.Now()))
 	s := screenText(m)
-	for _, want := range []string{"check: a currency sign changed", "Check the result: a currency sign changed.", "Result"} {
+	for _, want := range []string{"a currency sign changed", "Check the result: a currency sign changed.", "Result"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("dashboard lacks %q:\n%s", want, s)
 		}

@@ -19,7 +19,7 @@ func TestStyleIsChosenThenSentInSteps(t *testing.T) {
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Input: "pls send teh file asap", Output: "pls send the file asap"})
 	m = send(m, tickMsg(time.Now()))
 	s := screenText(m)
-	for _, want := range []string{"s  shorter", "g  friendlier", "t  formal", "5 words", "casual ", " formal"} {
+	for _, want := range []string{"Length  as is   shorter    s", "Tone    friendlier   as is   more formal    g t", "5 words", "casual ", " formal"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q:\n%s", want, s)
 		}
@@ -28,7 +28,7 @@ func TestStyleIsChosenThenSentInSteps(t *testing.T) {
 	if len(f.tries) != 0 {
 		t.Fatalf("choosing sent %q", f.tries)
 	}
-	if s := screenText(m); !strings.Contains(s, "r1 make it more formal, shorter") || !strings.Contains(s, "enter  send") || strings.Contains(s, "enter  open") {
+	if s := screenText(m); !regexpMatch(`Length +as is +shorter .*enter  apply`, s) || !regexpMatch(`Tone +friendlier +as is +more formal`, s) || strings.Contains(s, "enter  open") {
 		t.Errorf("no chosen style:\n%s", s)
 	}
 	m = send(m, key("esc"))
@@ -40,7 +40,7 @@ func TestStyleIsChosenThenSentInSteps(t *testing.T) {
 	if strings.Join(f.tries, " ") != "friendly:pls send the file asap" {
 		t.Fatalf("first step: tries = %q", f.tries)
 	}
-	if s := screenText(m); !strings.Contains(s, "r1: making it friendlier, step 1 of 2") {
+	if s := screenText(m); !strings.Contains(s, "Making it friendlier, step 1 of 2") {
 		t.Errorf("no progress:\n%s", s)
 	}
 	f.state.AddEvent(server.Event{ID: "r2", Mode: engine.ModeFriendly, Input: "pls send the file asap", Running: true})
@@ -71,7 +71,7 @@ func TestChainShowsWhereItCameFromAndWarnsAgainstTheStart(t *testing.T) {
 	f.state.AddEvent(server.Event{ID: "r3", Mode: engine.ModeShorten, Input: "We will pay $1,200 on Friday.", Output: "Payment: $1,200, Friday."})
 	m = send(m, tickMsg(time.Now()))
 	s := screenText(m)
-	for _, want := range []string{"← r2", "The result of r2", "Compared with your text in r1: a number changed, a currency sign changed."} {
+	for _, want := range []string{"← r2", "Before (the result of r2)", "Compared with your text in r1: a number changed, a currency sign"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q:\n%s", want, s)
 		}

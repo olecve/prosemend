@@ -197,7 +197,7 @@ func TestTryFixShowsDiff(t *testing.T) {
 		t.Fatalf("tries = %q", f.tries)
 	}
 	s := screenText(m)
-	for _, want := range []string{"● ready", "r1", "-1 +1 words", "r1  fix", "Original", "teh cat", "Fixed", "the cat"} {
+	for _, want := range []string{"● ready", "r1", "-1 +1", "r1  fix", "Original", "teh cat", "Fixed", "the cat"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("dashboard lacks %q:\n%s", want, s)
 		}
@@ -243,7 +243,7 @@ func TestRejectedFixShowsAnswer(t *testing.T) {
 		Input: "short text", Output: "short text", Rejected: true, RejectedAnswer: "long rewrite", RejectReason: "changes 90% of the words", Ratio: 0.9})
 	m = send(m, tickMsg(time.Now()))
 	s := screenText(m)
-	for _, want := range []string{"kept original: changes 90% of the words", "which fix mode does not allow", "Original (kept)", "short text", "Answer (not used)", "long rewrite"} {
+	for _, want := range []string{"kept", "which fix mode does not allow", "Original (kept)", "short text", "Answer (not used)", "long rewrite"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("dashboard lacks %q:\n%s", want, s)
 		}
@@ -708,7 +708,7 @@ func TestPromptScreen(t *testing.T) {
 	}
 
 	m = send(m, key("esc"))
-	if m.promptMode != "" || !strings.Contains(screenText(m), "Requests") {
+	if m.promptMode != "" || !strings.Contains(screenText(m), "Log") {
 		t.Errorf("esc did not go back:\n%s", screenText(m))
 	}
 }
@@ -848,7 +848,7 @@ func TestRunningRequestShowsUntilItEnds(t *testing.T) {
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Start: start, Input: "teh cat", Running: true})
 	m = send(m, tickMsg(time.Now()))
 	s := screenText(m)
-	for _, want := range []string{"running…", "working on it", "teh cat"} {
+	for _, want := range []string{"working on it", "teh cat"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("running request lacks %q:\n%s", want, s)
 		}
@@ -859,7 +859,7 @@ func TestRunningRequestShowsUntilItEnds(t *testing.T) {
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Start: start, Duration: time.Second, Input: "teh cat", Output: "the cat"})
 	m = send(m, tickMsg(time.Now()))
 	s = screenText(m)
-	if strings.Contains(s, "running…") || !strings.Contains(s, "-1 +1 words") || len(f.state.Events()) != 1 {
+	if strings.Contains(s, "working on it") || !strings.Contains(s, "-1 +1") || len(f.state.Events()) != 1 {
 		t.Errorf("after it ended (%d events):\n%s", len(f.state.Events()), s)
 	}
 }
@@ -875,7 +875,7 @@ func TestFullViewShowsAndScrollsALongRequest(t *testing.T) {
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Start: time.Now(), Duration: time.Second,
 		Input: strings.Join(in, "\n"), Output: strings.Join(out, "\n"), Reasoning: "the last thought"})
 	m = send(m, tickMsg(time.Now()))
-	if s := screenText(m); !strings.Contains(s, "enter shows all") || !strings.Contains(s, "enter  open") {
+	if s := screenText(m); !strings.Contains(s, "enter shows all") || !strings.Contains(s, "enter  full view") {
 		t.Fatalf("the dashboard does not point at the full view:\n%s", s)
 	}
 
@@ -898,7 +898,7 @@ func TestFullViewShowsAndScrollsALongRequest(t *testing.T) {
 		t.Errorf("down past the end moved the scroll from %d to %d", end, m.detailScroll)
 	}
 	m = send(m, key("esc"))
-	if m.detailID != "" || !strings.Contains(screenText(m), "Requests") {
+	if m.detailID != "" || !strings.Contains(screenText(m), "Log") {
 		t.Errorf("esc did not go back:\n%s", screenText(m))
 	}
 }
