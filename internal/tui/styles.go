@@ -36,6 +36,8 @@ var (
 	// on them cannot be read.
 	delStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("1")).Strikethrough(true)
 	insStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("2")).Underline(true)
+	// A box over the dashboard, like the model picker.
+	overlayStyle = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("4")).Padding(0, 1)
 )
 
 // keyBar renders "key label" pairs on one line. When they do not fit in

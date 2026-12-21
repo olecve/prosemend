@@ -74,7 +74,7 @@ func TestPickerMarksTheRunningModel(t *testing.T) {
 	}
 	m = send(m, key("m"))
 	s := screenText(m)
-	if !strings.Contains(s, "▸ b.gguf  0 KB  ● failed") || strings.Count(s, "●") != 1 || !strings.Contains(s, "enter  restart") {
+	if !strings.Contains(s, "▸ b.gguf  0 KB  ● failed") || strings.Contains(s, "a.gguf  0 KB  ●") || strings.Contains(s, "Fake engine (no model, for testing)  ●") || !strings.Contains(s, "enter  restart") {
 		t.Errorf("picker:\n%s", s)
 	}
 	send(m, key("enter"))

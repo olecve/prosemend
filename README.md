@@ -217,7 +217,8 @@ prosemend v0.0.5  ● ready  RAM 3.15 GB  gemma-3-4b-it-Q4_K_M.gguf   m models
   one fails to load, the log says why and prosemend goes back to the model that worked.
 - **Last model:** the picker opens on the model that loaded last time, so `enter` starts it. prosemend keeps its name
   in `.last-model` in the models folder.
-- **Keys:** `?` lists all keys. `m` opens the model picker on the running model, and `esc` there comes back. When the
+- **Keys:** `?` lists all keys. `m` opens the model picker on the running model, as a box over the dashboard so your text stays in sight (in a
+  window under 60×16, it takes the screen), and `esc` there comes back. When the
   window is narrow, the key bar leaves out keys from the end but always shows `help` and `quit`, or `back`.
 
 ## Prompts

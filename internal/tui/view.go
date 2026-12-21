@@ -20,6 +20,8 @@ import (
 func (m model) View() tea.View {
 	var content string
 	switch {
+	case m.screen == screenPicker && m.overlayFits():
+		content = m.pickerOverlay()
 	case m.screen == screenPicker:
 		content = m.pickerView()
 	case m.help:
@@ -41,8 +43,36 @@ func (m model) header() string {
 }
 
 func (m model) pickerView() string {
+	return m.pickerBody([]string{m.header(), "", boldStyle.Render("Choose an engine"), ""})
+}
+
+// overlayFits says whether the picker opened from the dashboard can be a box
+// over it. Before the first start there is no dashboard to keep in sight,
+// and a small window needs all of its room for the list.
+func (m model) overlayFits() bool {
+	return m.started && m.width >= 60 && m.height >= 16
+}
+
+// pickerOverlay is the picker in a box over the dashboard, which shows
+// faded around it, so the text and its result stay in sight.
+func (m model) pickerOverlay() string {
+	lines := strings.Split(m.dashboardView(), "\n")
+	for i, l := range lines {
+		lines[i] = dimStyle.Render(ansi.Strip(l))
+	}
+	p := m
+	p.width, p.height = min(m.width-6, 100), m.height-4 // the border and a line of the dashboard around it
+	box := overlayStyle.Render(p.pickerBody([]string{boldStyle.Render("Choose an engine"), ""}))
+	x := (m.width - lipgloss.Width(box)) / 2
+	y := max((m.height-lipgloss.Height(box))/2, 1)
+	layers := lipgloss.NewCompositor(lipgloss.NewLayer(strings.Join(lines, "\n")), lipgloss.NewLayer(box).X(x).Y(y).Z(1))
+	return lipgloss.NewCanvas(m.width, m.height).Compose(layers).Render()
+}
+
+// pickerBody is the list of engines and models below head, with the
+// download, notes and keys, in m.width × m.height.
+func (m model) pickerBody(head []string) string {
 	w := m.width
-	head := []string{m.header(), "", boldStyle.Render("Choose an engine"), ""}
 	var b []string // the list; the selected row is b[cursorLine]
 	cursorLine := 0
 	st := m.opt.State.Status()

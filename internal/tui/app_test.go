@@ -955,3 +955,31 @@ func TestNarrowHeaderKeepsTheModelsKey(t *testing.T) {
 		}
 	}
 }
+
+// From the dashboard, the picker is a box over it, so the text stays in
+// sight; before the first start, and in a small window, it is the screen.
+func TestPickerIsABoxOverTheDashboard(t *testing.T) {
+	f := &fakeBackend{}
+	m := newTestModel(f, nil)
+	if s := screenText(m); strings.Contains(s, "╭") || !strings.Contains(s, "Choose an engine") {
+		t.Errorf("first start:\n%s", s)
+	}
+	m = newTestModel(f, &Choice{Fake: true})
+	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Input: "teh report", Output: "the report"})
+	m = send(m, tickMsg(time.Now()), key("m"))
+	s := screenText(m)
+	for _, want := range []string{"╭", "Choose an engine", "esc  back", "teh report", "prosemend test"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("no %q:\n%s", want, s)
+		}
+	}
+	if lines := strings.Split(s, "\n"); len(lines) != 30 {
+		t.Errorf("%d lines", len(lines))
+	}
+	if s := screenText(send(m, tea.WindowSizeMsg{Width: 50, Height: 14})); strings.Contains(s, "╭") || !strings.Contains(s, "Choose an engine") {
+		t.Errorf("small window:\n%s", s)
+	}
+	if m = send(m, key("esc")); m.screen != screenDashboard {
+		t.Error("esc did not go back")
+	}
+}
