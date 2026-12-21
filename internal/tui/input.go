@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/atotto/clipboard"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/olecve/prosemend/internal/engine"
 )
@@ -255,7 +256,11 @@ func (m model) composer(rows int) []string {
 		note = dimStyle.Render(fmt.Sprintf("line %d of %d", m.input.Line()+1, n))
 	}
 	out := []string{cut(boldStyle.Render("New text")+"    "+note, m.width), ""}
-	out = append(out, modeTabs(m.inputModes, m.inputMode, m.width))
+	tabs := modeTabs(m.inputModes, m.inputMode, m.width)
+	if m.tabHintFits() {
+		tabs += "   " + boldStyle.Render("tab") + dimStyle.Render(" →")
+	}
+	out = append(out, tabs)
 	if hint := modeHints[m.inputMode]; hint != "" {
 		out = append(out, cut(dimStyle.Render(hint), m.width))
 	}
@@ -265,6 +270,13 @@ func (m model) composer(rows int) []string {
 		out = []string{modeTabs(m.inputModes, m.inputMode, m.width)}
 	}
 	return append(out, box...)
+}
+
+// tabHintFits says whether "tab →" fits after all the mode tabs, next to
+// what tab changes; otherwise it is with the other keys.
+func (m model) tabHintFits() bool {
+	tabs := modeTabs(m.inputModes, m.inputMode, 0)
+	return m.width <= 0 || ansi.StringWidth(tabs)+8 <= m.width
 }
 
 // modeHints say what each built-in mode does, under the mode tabs.
@@ -285,6 +297,9 @@ func (m model) composerKeys() string {
 		newLine = "shift+enter"
 	}
 	keys := []string{"enter", "send", "tab", "mode", newLine, "new line"}
+	if m.tabHintFits() { // it is next to the modes
+		keys = []string{"enter", "send", newLine, "new line"}
+	}
 	if m.input.HasSelection() {
 		keys = append(keys, "ctrl+c", "copy", "ctrl+x", "cut")
 	} else {

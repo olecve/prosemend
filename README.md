@@ -178,7 +178,7 @@ prosemend v0.0.5  ● ready  RAM 3.15 GB  gemma-3-4b-it-Q4_K_M.gguf   m models
   History, so the log leaves that out; `-plain` prints all of it.
 
 - **Text box:** `f` (fix) or `p` (polish) opens a box in the main view to type or paste a text. `tab` goes to the
-  next mode, and a line under the modes says what the chosen one does. As in most chat apps, `enter` sends it
+  next mode (`tab →` next to the modes), and a line under the modes says what the chosen one does. As in most chat apps, `enter` sends it
   and `shift+enter` starts a new line. If your terminal does not report `shift+enter`, the keys show `ctrl+j`, which
   works everywhere. The arrows, `home`/`end` and `pgup`/`pgdn` move the
   cursor, and `alt` or `ctrl` with `←→` jumps by word. `shift` with the arrows selects and `ctrl+a` selects all. `ctrl+c`
