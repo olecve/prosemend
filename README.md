@@ -148,8 +148,8 @@ when you delete the file.
   reasoning model (one that thinks before it answers), its reasoning. Gemma and Llama models answer directly and
   give none. Like the texts, the reasoning is only shown, never logged. A long text is cut to fit; `enter` opens
   the selected request in full, to scroll with `↑↓`, `pgup`/`pgdn` and `home`/`end`, and `esc` goes back.
-- **Keys:** all at the bottom. First a line with the keys for the selected request,
-  `r3 c copy  w why  s shorter  g friendlier  t formal  e edit`, then the keys for the whole dashboard.
+- **Keys:** all at the bottom. First a line with the keys for the selected request (the copy keys `c` and `a` are next to the texts they copy),
+  `r3 w why  s shorter  g friendlier  t formal  e edit`, then the keys for the whole dashboard.
 
 - **Text box:** `f` (fix) or `p` (polish) opens a box to type or paste a text. `tab` goes to the next mode. As in most chat apps, `enter` sends it
   and `shift+enter` starts a new line. If your terminal does not report `shift+enter`, the key bar shows `ctrl+j`, which

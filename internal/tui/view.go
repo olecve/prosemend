@@ -406,8 +406,8 @@ func (m model) eventDiff(events []server.Event, i, rows int) []string {
 		chunks := textdiff.Words(e.Input, e.RejectedAnswer)
 		note(warnStyle, "The answer "+e.RejectReason+", which fix mode does not allow, so the original was kept.")
 		return append(out, m.blocks(rows,
-			m.block("Original (kept)", renderSide(chunks, textdiff.Delete), 0),
-			m.block("Answer (not used)", renderSide(chunks, textdiff.Insert), 0),
+			withKey(m.block("Original (kept)", renderSide(chunks, textdiff.Delete), 0), "c", "copy"),
+			withKey(m.block("Answer (not used)", renderSide(chunks, textdiff.Insert), 0), "a", "copy"),
 			m.explainBlock(e))...)
 	}
 	if e.Warning != "" {
@@ -417,7 +417,7 @@ func (m model) eventDiff(events []server.Event, i, rows int) []string {
 		note(warnStyle, chainWarning)
 	}
 	if e.Output == e.Input {
-		return append(out, m.blocks(rows, m.block("No changes", e.Input, 0), m.explainBlock(e))...)
+		return append(out, m.blocks(rows, withKey(m.block("No changes", e.Input, 0), "c", "copy"), m.explainBlock(e))...)
 	}
 	chunks := textdiff.Words(e.Input, e.Output)
 	var reasoning []string
@@ -426,7 +426,7 @@ func (m model) eventDiff(events []server.Event, i, rows int) []string {
 	}
 	return append(out, m.blocks(rows,
 		m.block(original, renderSide(chunks, textdiff.Delete), 0),
-		m.block(label, renderSide(chunks, textdiff.Insert), 0),
+		withKey(m.block(label, renderSide(chunks, textdiff.Insert), 0), "c", "copy"),
 		m.explainBlock(e),
 		reasoning)...)
 }
@@ -442,19 +442,24 @@ func measures(before, after string) string {
 	return dimStyle.Render(length+"  ·  casual ") + toneTrack(textdiff.Tone(before), textdiff.Tone(after)) + dimStyle.Render(" formal")
 }
 
-// actionKeys are the keys for request e, as key bar pairs.
+// actionKeys are the keys for request e, as key bar pairs. The copy keys are
+// next to the texts they copy (withKey).
 func actionKeys(e server.Event) []string {
 	switch {
 	case e.Running:
 		return nil
 	case e.Err != nil:
 		return []string{"e", "edit"}
-	case e.Rejected:
-		return []string{"a", "copy answer", "c", "copy original", "w", "why", "s", "shorter", "g", "friendlier", "t", "formal", "e", "edit"}
-	case corrected(e) == "":
-		return []string{"c", "copy", "s", "shorter", "g", "friendlier", "t", "formal", "e", "edit"}
+	case corrected(e) == "" && !e.Rejected:
+		return []string{"s", "shorter", "g", "friendlier", "t", "formal", "e", "edit"}
 	}
-	return []string{"c", "copy", "w", "why", "s", "shorter", "g", "friendlier", "t", "formal", "e", "edit"}
+	return []string{"w", "why", "s", "shorter", "g", "friendlier", "t", "formal", "e", "edit"}
+}
+
+// withKey puts a key next to a block's label: "Fixed   c  copy".
+func withKey(block []string, key, what string) []string {
+	block[0] += "  " + keyStyle.Render(" "+key+" ") + " " + dimStyle.Render(what)
+	return block
 }
 
 // explainBlock is the model's explanation of e's changes, or nil before w.
