@@ -336,3 +336,19 @@ func TestBridgeRemembersTheModelThatLoaded(t *testing.T) {
 		}
 	}
 }
+
+// -engine last needs a model that loaded before, and says where to choose
+// one when there is none.
+func TestEngineLastNeedsAModelThatLoaded(t *testing.T) {
+	dir := t.TempDir()
+	err := runServer([]string{"-plain", "-engine", "last", "-models-dir", dir, "-port", "0"})
+	if err == nil || !strings.Contains(err.Error(), "choose one in the dashboard first") {
+		t.Errorf("err = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, lastFile), []byte("fake\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if c, ok := lastChoice(dir); !ok || !c.Fake {
+		t.Errorf("lastChoice = %+v, %v", c, ok)
+	}
+}

@@ -162,8 +162,12 @@ func (b *bridge) loaded(c tui.Choice) {
 }
 
 // Last returns the choice that loaded last time, if its model is still there.
-func (b *bridge) Last() (tui.Choice, bool) {
-	raw, err := os.ReadFile(filepath.Join(b.modelsDir, lastFile))
+func (b *bridge) Last() (tui.Choice, bool) { return lastChoice(b.modelsDir) }
+
+// lastChoice is the choice that loaded last time with the models in dir, if
+// its model is still there.
+func lastChoice(dir string) (tui.Choice, bool) {
+	raw, err := os.ReadFile(filepath.Join(dir, lastFile))
 	name := strings.TrimSpace(string(raw))
 	switch {
 	case err != nil || name == "" || name != filepath.Base(name):
@@ -171,7 +175,7 @@ func (b *bridge) Last() (tui.Choice, bool) {
 	case name == "fake":
 		return tui.Choice{Fake: true}, true
 	}
-	path := filepath.Join(b.modelsDir, name)
+	path := filepath.Join(dir, name)
 	if _, err := os.Stat(path); err != nil {
 		return tui.Choice{}, false
 	}

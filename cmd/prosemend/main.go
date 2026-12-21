@@ -107,7 +107,7 @@ func runClient(mode string, args []string, stdin io.Reader, stdout, stderr io.Wr
 func runServer(args []string) error {
 	fs := flag.NewFlagSet("prosemend", flag.ContinueOnError)
 	port := fs.Int("port", 8090, "API port on 127.0.0.1")
-	engineName := fs.String("engine", "", "start this engine without the picker: fake or llama")
+	engineName := fs.String("engine", "", "start this engine without the picker: fake, llama, or last (the model that loaded last time)")
 	modelPath := fs.String("model", "", "model file for -engine llama")
 	modelsDir := fs.String("models-dir", "models", "folder with .gguf model files")
 	llamaBin := fs.String("llama-server", "", "llama-server binary (default: third_party build, next to this program, or PATH)")
@@ -132,8 +132,15 @@ func runServer(args []string) error {
 			return errors.New("-engine llama needs -model")
 		}
 		start = &tui.Choice{Model: *modelPath}
+	case "last":
+		// The macOS app starts the server this way, with no picker to show.
+		c, ok := lastChoice(*modelsDir)
+		if !ok {
+			return fmt.Errorf("-engine last: no model has loaded yet from %s; choose one in the dashboard first", *modelsDir)
+		}
+		start = &c
 	default:
-		return fmt.Errorf("unknown -engine %q (want fake or llama)", *engineName)
+		return fmt.Errorf("unknown -engine %q (want fake, llama or last)", *engineName)
 	}
 	if *plain && start == nil {
 		return errors.New("-plain needs -engine")

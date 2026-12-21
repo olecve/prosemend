@@ -267,7 +267,7 @@ failed.
 | Flag | Default | |
 |---|---|---|
 | `-port` | `8090` | API port on 127.0.0.1 |
-| `-engine` | | `fake` or `llama`: start without the picker |
+| `-engine` | | `fake`, `llama`, or `last` (the model that loaded last time): start without the picker |
 | `-model` | | model file for `-engine llama` |
 | `-models-dir` | `models` | folder the picker lists |
 | `-llama-server` | | `llama-server` binary |
