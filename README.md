@@ -135,52 +135,56 @@ when you delete the file.
 
 ## Dashboard
 
-The dashboard has four parts, split by lines: the header, the requests, the log and the keys.
+The dashboard has a header, History beside the main view, and the log, split by lines. The main view shows one
+thing at a time: the text box, or the selected request, with the keys for it at its bottom.
 
 ```
-prosemend v0.0.5  ● ready  RAM 3.06 GB  gemma-3-4b-it-Q4_K_M.gguf
-──────────────────────────────────────────────────────────────────────────────────────────
- History                 │ r1  fix  ·  2.7 s  ·  22 → 23 words  ·  casual ━●━━━━━ formal
+prosemend v0.0.5  ● ready  RAM 3.15 GB  gemma-3-4b-it-Q4_K_M.gguf   m models
+──────────────────────────────────────────────────────────────────────────────────────────────────
+ History  ↑↓             │ r1  natural  ·  4.1 s  ·  22 → 23 words  ·  casual ━●━━━━━ formal
                          │   Original
- ▸ r1   fix      -6 +7   │     hey, can u check the report? i think there is some numbers…
-                         │   Fixed   c  copy
-                         │     Hey, can you check the report? I think there are some numbers…
+ ▸ r1   natural  -8 +9   │     hey, can u check the report? i think there is some numbers which…
+                         │   Fixed
+                         │     Hey, can you check the report? I think there are some numbers that…
                          │
-                         │   Length  as is   shorter    s
-                         │   Tone    friendlier   as is   more formal    g t
-──────────────────────────────────────────────────────────────────────────────────────────
- Log 10:32:56  llama-server is ready
-──────────────────────────────────────────────────────────────────────────────────────────
- w  why   e  edit  │   f  fix   p  polish   ctrl+v  paste   enter  full view   ?  help   q  quit
+                         │ ───────────────────────────────────────────────────────────────────────
+                         │  c  copy   w  why   e  edit original   enter  full view
+                         │ [ ]  s  shorter   [ ]  g  friendlier   [ ]  t  more formal
+                         │  f  fix   p  polish   ctrl+v  paste   ?  help   q  quit
+──────────────────────────────────────────────────────────────────────────────────────────────────
+ Log 10:52:41  API listening on http://127.0.0.1:8123
+     10:52:48  llama-server is ready
 ```
 
-- **Header:** the state, where the model runs and the RAM `llama-server` uses, like
-  `GPU 35/35 layers  RAM 2.61 GB`, from the line `llama-server` prints while loading, then the model. `CPU only` (in
-  yellow) means it found no usable GPU and is slow; on Windows, update the GPU driver. Some `llama-server` builds do
-  not print that line; then only the RAM shows. When `llama-server` stops by itself, the header says so: `m`, then
-  `enter`, starts it again. The API's address is on the help screen (`?`).
+- **Header:** the state (`● working` while the model works), where the model runs and the RAM `llama-server` uses,
+  like `GPU 35/35 layers  RAM 2.61 GB`, from the line `llama-server` prints while loading, then the model, and `m`
+  to choose another. `CPU only` (in yellow) means it found no usable GPU and is slow; on Windows, update the GPU
+  driver. Some `llama-server` builds do not print that line; then only the RAM shows. When `llama-server` stops by
+  itself, the header says so: `m`, then `enter`, starts it again. The API's address is on the help screen (`?`).
 - **History:** every request, from `f`/`p` or the Quick Action, with what changed: `-6 +7` words, `same`, `kept`
-  (a `fix` that kept the original), `error`, or its time counting up while it runs. `⚠` marks a result to check.
-  `↑↓` selects one. In a window narrower than 100 columns, History is one line, `History ‹ 3 of 4 ›`, above the
-  request.
+  (a `fix` that kept the original), `error`, or a spinner and its time while it runs. `⚠` marks a result to check.
+  From 120 columns, it shows the start of each text too. `↑↓` selects one. In a window narrower than 100 columns,
+  History is one line, `History ‹ 3 of 4 ›`, above the main view.
 - **The selected request:** a heading with its mode, the time, its length in words and its tone, then the original
-  with removed words in red and struck through, the fixed text with added words in green and underlined, the style,
-  and, for a reasoning model (one that thinks before it answers), its reasoning. Gemma and Llama models answer
-  directly and give none. Like the texts, the reasoning is only shown, never logged. A long text is cut to fit;
-  `enter` opens the selected request in full, with the generation speed in tokens per second, to scroll with `↑↓`,
-  `pgup`/`pgdn` and `home`/`end`, and `esc` goes back.
-- **Log:** the last three lines of engine events and errors. How each request went is in History, so the log leaves
-  that out; `-plain` prints all of it.
-- **Keys:** the keys for the selected request, then the keys for the whole dashboard, on one line when they fit.
-  The copy keys are next to the texts they copy, and `s`, `g` and `t` next to the style.
+  with removed words in red and struck through, the fixed text with added words in green and underlined, why (after
+  `w`), and, for a reasoning model (one that thinks before it answers), its reasoning. Gemma and Llama models answer
+  directly and give none. Like the texts, the reasoning is only shown, never logged. While the model works, a
+  spinner is where the result will be. A long text is cut to fit; `enter` opens the selected request in full, with
+  the generation speed in tokens per second, to scroll with `↑↓`, `pgup`/`pgdn` and `home`/`end`, and `esc` goes back.
+- **Keys:** at the bottom of the main view: those for the selected request, its style, then those for the whole app.
+  A note like "copied" shows in the line above them. `v` (prompts) is on the help screen.
+- **Log:** the last three lines of engine events and errors, fewer in a short window. How each request went is in
+  History, so the log leaves that out; `-plain` prints all of it.
 
-- **Text box:** `f` (fix) or `p` (polish) opens a box to type or paste a text. `tab` goes to the next mode. As in most chat apps, `enter` sends it
-  and `shift+enter` starts a new line. If your terminal does not report `shift+enter`, the key bar shows `ctrl+j`, which
+- **Text box:** `f` (fix) or `p` (polish) opens a box in the main view to type or paste a text. `tab` goes to the
+  next mode, and a line under the modes says what the chosen one does. As in most chat apps, `enter` sends it
+  and `shift+enter` starts a new line. If your terminal does not report `shift+enter`, the keys show `ctrl+j`, which
   works everywhere. The arrows, `home`/`end` and `pgup`/`pgdn` move the
   cursor, and `alt` or `ctrl` with `←→` jumps by word. `shift` with the arrows selects and `ctrl+a` selects all. `ctrl+c`
   copies the selection, `ctrl+x` cuts it and `ctrl+v` pastes; your terminal's own paste key works too. With nothing
   selected, `ctrl+c` quits prosemend. `esc` closes the box and keeps the text for the next time you open it, until you
-  quit. The box grows up to a third of the window, then scrolls. Tabs become 4 spaces.
+  quit. The box takes the room the main view has, then scrolls. Tabs become 4 spaces. A text from the Quick Action
+  while you type goes to History and leaves the box alone.
 - **Pasting:** `ctrl+v` on the dashboard, or your terminal's own paste key, opens the box with the text from the
   clipboard, in the mode you used last. `enter` sends it, so paste, `enter`, `c` is the whole round.
 - **Copying the result:** `c` on the dashboard or in the full view copies the selected request's result with its own
@@ -193,11 +197,11 @@ prosemend v0.0.5  ● ready  RAM 3.06 GB  gemma-3-4b-it-Q4_K_M.gguf
   changes itself, so the model explains only what really changed. It takes a few seconds. Small models are often right
   but not always: in a try with 8 texts, Gemma 3 4B and Llama 3.2 3B each got a line or two wrong, like a rule
   turned around. Check a rule that surprises you. For a refused `fix`, it explains the answer that was not used.
-- **Adjusting a result:** choose a style under the result, then apply it. `s` switches the length between "as is"
-  and "shorter", `g` and `t` move the tone to "friendlier" or "more formal", and the same key again moves it back.
-  The choice is lit; `enter` applies it and `esc` drops it. The result goes through `friendly` or `formal`, then
-  `shorten`, one request each, shown as `r4 ← r3`, as the models follow one direction at a time better than two at
-  once ([ADR 0017](docs/adr/0017-choose-a-style-then-send-it.md)); the style shows each step while it runs. A step
+- **Adjusting a result:** choose a style under the result, then apply it. `s` ticks "shorter", `g` "friendlier"
+  and `t` "more formal"; `g` and `t` replace each other, and a key again clears its box. Once one is ticked, the last
+  line says `enter apply  esc cancel  2 steps: friendlier, shorter`. The result goes through `friendly` or `formal`,
+  then `shorten`, one request each, shown as `r4 ← r3`, as the models follow one direction at a time better than two
+  at once ([ADR 0017](docs/adr/0017-choose-a-style-then-send-it.md)); a spinner shows each step while it runs. A step
   that already ran on the same text is used again, not sent: the models answer a text the same way every time. The
   warnings of a step compare it with your own text at the start, so a fact lost over several steps still shows. The
   heading shows where the result stands: its length in words, and its tone on a line from casual to formal (`○`

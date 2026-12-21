@@ -325,7 +325,7 @@ func TestShortTerminalKeepsKeyBar(t *testing.T) {
 		m.height = h
 		m = send(m, tickMsg(time.Now()))
 		lines := strings.Split(screenText(m), "\n")
-		if len(lines) != h || !strings.Contains(lines[len(lines)-1], "quit") {
+		if len(lines) != h || !strings.Contains(strings.Join(lines, "\n"), "quit") {
 			t.Errorf("height %d: %d lines, last %q", h, len(lines), lines[len(lines)-1])
 		}
 	}
@@ -656,8 +656,8 @@ func TestPromptScreen(t *testing.T) {
 	f.state = NewState()
 	m := newModel(Options{Backend: f, State: f.state, Version: "test", Start: &Choice{Fake: true}, Prompts: prompts})
 	m.width, m.height = 100, 40
-	if !strings.Contains(screenText(m), "v  prompts") {
-		t.Errorf("no prompts key:\n%s", screenText(m))
+	if s := screenText(send(m, key("?"))); !strings.Contains(s, "prompts: see and edit") {
+		t.Errorf("no prompts key in the help:\n%s", s)
 	}
 
 	m = send(m, key("v"))
@@ -848,7 +848,7 @@ func TestRunningRequestShowsUntilItEnds(t *testing.T) {
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Start: start, Input: "teh cat", Running: true})
 	m = send(m, tickMsg(time.Now()))
 	s := screenText(m)
-	for _, want := range []string{"working on it", "teh cat"} {
+	for _, want := range []string{"Working on it", "teh cat"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("running request lacks %q:\n%s", want, s)
 		}
@@ -859,7 +859,7 @@ func TestRunningRequestShowsUntilItEnds(t *testing.T) {
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Start: start, Duration: time.Second, Input: "teh cat", Output: "the cat"})
 	m = send(m, tickMsg(time.Now()))
 	s = screenText(m)
-	if strings.Contains(s, "working on it") || !strings.Contains(s, "-1 +1") || len(f.state.Events()) != 1 {
+	if strings.Contains(s, "Working on it") || !strings.Contains(s, "-1 +1") || len(f.state.Events()) != 1 {
 		t.Errorf("after it ended (%d events):\n%s", len(f.state.Events()), s)
 	}
 }

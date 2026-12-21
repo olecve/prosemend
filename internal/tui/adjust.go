@@ -183,47 +183,22 @@ func (m model) advance() model {
 	return m
 }
 
-// styleRows show the style for request e under its result, as two
-// switches with the choice lit: what s, g and t change, and enter sends.
-// While a style runs, they show its progress.
-func (m model) styleRows(e server.Event) []string {
-	switch {
-	case m.run != nil:
-		step := m.run.total - len(m.run.steps) + 1
-		return []string{"", "  " + warnStyle.Render(fmt.Sprintf("Making it %s, step %d of %d…", stepName[m.run.steps[0]], step, m.run.total))}
-	case e.Running || e.Err != nil:
-		return nil
-	}
+// styleKeys is the row of style keys for the result of request e: a lit
+// key is chosen, and enter applies what is lit.
+func (m model) styleKeys(e server.Event) string {
 	st := style{id: e.ID}
 	if m.style != nil && m.style.id == e.ID {
 		st = *m.style
 	}
-	choice := func(names []string, lit int) string {
-		var out []string
-		for i, n := range names {
-			if i == lit {
-				out = append(out, keyStyle.Render(" "+n+" "))
-			} else {
-				out = append(out, dimStyle.Render(" "+n+" "))
-			}
+	toggle := func(key, name string, on bool) string {
+		if on {
+			return cursorStyle.Render("[x] ") + keyStyle.Render(" "+key+" ") + " " + boldStyle.Render(name)
 		}
-		return strings.Join(out, " ")
+		return dimStyle.Render("[ ] ") + keyStyle.Render(" "+key+" ") + " " + name
 	}
-	length := 0
-	if st.shorter {
-		length = 1
-	}
-	rows := []string{"",
-		"  " + dimStyle.Render("Length ") + choice([]string{"as is", "shorter"}, length) + dimStyle.Render("   s"),
-		"  " + dimStyle.Render("Tone   ") + choice([]string{"friendlier", "as is", "more formal"}, st.tone+1) + dimStyle.Render("   g t"),
-	}
-	if len(st.steps()) > 0 {
-		rows[1] += "      " + keyBar(0, "enter", "apply", "esc", "cancel")
-	}
-	for i := range rows {
-		rows[i] = cut(rows[i], m.width)
-	}
-	return rows
+	row := toggle("s", "shorter", st.shorter) + "   " + toggle("g", "friendlier", st.tone == -1) + "   " +
+		toggle("t", "more formal", st.tone == 1)
+	return row
 }
 
 // toneTrack draws the tone as a slider: ● where the text is now, ○ where it
@@ -255,4 +230,11 @@ func chainNote(events []server.Event, i int) (from string, warning string) {
 		warning = fmt.Sprintf("Compared with your text in %s: %s.", events[r].ID, strings.Join(w, ", "))
 	}
 	return events[p].ID, warning
+}
+
+// runProgress is the step of the running style: "⠹ Making it friendlier…
+// step 1 of 2".
+func (m model) runProgress() string {
+	step := m.run.total - len(m.run.steps) + 1
+	return fmt.Sprintf("%s Making it %s…  step %d of %d", spinner(), stepName[m.run.steps[0]], step, m.run.total)
 }

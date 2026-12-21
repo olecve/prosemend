@@ -137,7 +137,7 @@ func TestLongInputScrollsAndIsKept(t *testing.T) {
 		if len(lines) != size.Height {
 			t.Errorf("%dx%d: view has %d lines", size.Width, size.Height, len(lines))
 		}
-		if s := strings.Join(lines, "\n"); !strings.Contains(s, " END") || !strings.Contains(lines[len(lines)-1], "close") {
+		if s := strings.Join(lines, "\n"); !strings.Contains(s, " END") || !strings.Contains(s, "esc  back") {
 			t.Errorf("%dx%d: the cursor or the keys are not in view:\n%s", size.Width, size.Height, s)
 		}
 	}

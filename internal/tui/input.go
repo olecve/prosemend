@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/atotto/clipboard"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/olecve/prosemend/internal/engine"
 )
@@ -174,11 +173,8 @@ func modeTabs(modes []engine.Mode, current engine.Mode, width int) string {
 // sizeInput fits the box to the window: it grows with the text, to at most a
 // third of the window.
 func (m *model) sizeInput() {
-	width := m.width
-	if width <= 0 {
-		width = 80
-	}
-	m.input.MaxHeight = max(m.height/3, 1)
+	width := m.paneWidth()
+	m.input.MaxHeight = max(m.height-18, 3) // the rest of the workspace
 	m.input.MinHeight = min(3, m.input.MaxHeight)
 	m.input.SetWidth(width)
 	// Update sets the height again from the text and the new width.
@@ -240,27 +236,49 @@ func (m model) inputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 // inputView is the box with a title line above and the keys below.
-func (m model) inputView() []string {
+// composer is the text box in the workspace: the modes, what the chosen
+// one does, and the text, in at most rows lines: a short screen keeps the
+// text and the modes.
+func (m model) composer(rows int) []string {
 	note := m.clipNote
 	if n := m.input.LineCount(); note == "" && n > 1 {
 		note = dimStyle.Render(fmt.Sprintf("line %d of %d", m.input.Line()+1, n))
 	}
-	tabsWidth := 0
-	if m.width > 0 {
-		tabsWidth = max(m.width-ansi.StringWidth(note)-4, 10)
+	out := []string{cut(boldStyle.Render("New text")+"    "+note, m.width), ""}
+	out = append(out, modeTabs(m.inputModes, m.inputMode, m.width))
+	if hint := modeHints[m.inputMode]; hint != "" {
+		out = append(out, cut(dimStyle.Render(hint), m.width))
 	}
-	title := modeTabs(m.inputModes, m.inputMode, tabsWidth) + "    " + note
+	out = append(out, "")
+	box := strings.Split(m.input.View(), "\n")
+	if len(out)+len(box) > rows {
+		out = []string{modeTabs(m.inputModes, m.inputMode, m.width)}
+	}
+	return append(out, box...)
+}
+
+// modeHints say what each built-in mode does, under the mode tabs.
+var modeHints = map[engine.Mode]string{
+	engine.ModeFix:      "Fix spelling, grammar and missing articles. Keeps your words.",
+	engine.ModeNatural:  "Fix the mistakes and make it sound like everyday English.",
+	engine.ModePolish:   "Improve the wording and the flow.",
+	engine.ModeShorten:  "Say the same in fewer words.",
+	engine.ModeSimplify: "Use plain words and short sentences.",
+	engine.ModeFormal:   "A polite, professional tone for work email.",
+	engine.ModeFriendly: "A warm, casual tone, as in a chat with a colleague.",
+}
+
+// composerKeys are the keys of the text box.
+func (m model) composerKeys() string {
 	newLine := "ctrl+j"
 	if m.shiftEnter {
 		newLine = "shift+enter"
 	}
-	keys := []string{"enter", "send", newLine, "new line", "tab", "mode"}
+	keys := []string{"enter", "send", "tab", "mode", newLine, "new line"}
 	if m.input.HasSelection() {
 		keys = append(keys, "ctrl+c", "copy", "ctrl+x", "cut")
 	} else {
-		keys = append(keys, "ctrl+v", "paste", "shift+arrows", "select", "ctrl+a", "select all")
+		keys = append(keys, "ctrl+v", "paste")
 	}
-	out := []string{cut(title, m.width)}
-	out = append(out, strings.Split(m.input.View(), "\n")...)
-	return append(out, keyBar(m.width, append(keys, "esc", "close")...))
+	return keyBar(m.width, append(keys, "esc", "back")...)
 }
