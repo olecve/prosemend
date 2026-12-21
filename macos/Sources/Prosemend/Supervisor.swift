@@ -18,7 +18,13 @@ final class Supervisor: ObservableObject {
         case failed(String)
     }
 
-    @Published private(set) var state: State = .starting
+    @Published private(set) var state: State = .starting {
+        didSet { if state != oldValue { note(summary) } }
+    }
+    /// The log: the server's own lines, which never have texts, and the
+    /// app's, like starting the server. The last 300.
+    @Published private(set) var log: [String] = []
+    @Published var logOpen = true
     /// The "port" and "folder" settings: defaults write io.github.olecve.prosemend port 8091
     let port = Setup.port(setting: UserDefaults.standard.integer(forKey: "port"))
     lazy var client = Client(port: port)
@@ -101,6 +107,7 @@ final class Supervisor: ObservableObject {
         }
         stopping = false
         tail = []
+        note("starting prosemend -plain -engine last in \(folder.path)")
         do {
             try p.run()
             process = p
@@ -112,6 +119,15 @@ final class Supervisor: ObservableObject {
 
     private func keep(_ lines: [String]) {
         tail = Array((tail + lines).suffix(20))
+        log = Array((log + lines).suffix(300))
+    }
+
+    /// note adds a line of the app's own to the log, with the time, as the
+    /// server's lines have.
+    func note(_ text: String) {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        log = Array((log + [f.string(from: Date()) + " " + text]).suffix(300))
     }
 
     private func ended(_ code: Int32) {

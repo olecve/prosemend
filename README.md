@@ -253,6 +253,12 @@ open dist/Prosemend.app
    the same text; each is asked once, until the text changes. **Copy Result** (`⌘⇧C`), **Why** (`⌘I`) and **Edit the
    Result** (`⌘E`, the result goes into the box) are below it. The window needs no permission. While it is open, the
    app is in the Dock and in `⌘Tab`.
+
+   **History**, on the left, lists the requests of this run from the window and the panel, newest first: the mode,
+   the time, the start of the text, and how it went (`2 changes`, `same`, `kept`, `error`). Choosing one shows its text
+   and result again. It is kept in memory only, until you quit or press **Clear**. The **Log** at the bottom shows
+   prosemend's own log, which never has your texts, and what the app does, like starting the server; click it to fold
+   it away.
 3. Or select some text in any app and press `⌃⌥F` (Control-Option-F). With nothing selected, it opens the window. The first time, macOS asks for the
    **Accessibility** permission: turn on Prosemend in System Settings → Privacy & Security → Accessibility, then press
    `⌃⌥F` again. The app needs it to press Copy and Paste in the other app.

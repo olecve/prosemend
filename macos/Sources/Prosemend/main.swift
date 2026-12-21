@@ -8,10 +8,12 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     let server = Supervisor()
-    lazy var model = PanelModel(client: server.client)
+    /// The requests of this run, from the panel and the window.
+    let history = HistoryStore()
+    lazy var model = PanelModel(client: server.client, history: history)
     let panel = Panel()
     /// The window has its own text, apart from the panel's.
-    lazy var writer = WriteWindow(model: PanelModel(client: server.client), server: server)
+    lazy var writer = WriteWindow(model: PanelModel(client: server.client, history: history), server: server)
     var item: NSStatusItem!
     var hotKey: HotKey?
     /// Where the panel's top left corner goes, as it grows with its content.
@@ -198,7 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 @MainActor
 func render(to path: String) {
     let server = Supervisor()
-    let model = PanelModel(client: server.client)
+    let model = PanelModel(client: server.client, history: HistoryStore())
     model.reset("we was waiting for answer since monday and she dont know about meeting")
     model.results[.fix] = Correction(text: "We were waiting for an answer since Monday, and she doesn't know about the meeting.",
                                      changed: true, engine: "gemma", ms: 1800)

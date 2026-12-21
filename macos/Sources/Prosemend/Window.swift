@@ -12,6 +12,20 @@ struct WriteView: View {
     private var blank: Bool { model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
+        HSplitView {
+            HistoryView(history: model.history, model: model)
+                .frame(minWidth: 200, idealWidth: 250, maxWidth: 380)
+            VStack(spacing: 0) {
+                main
+                LogView(server: server)
+            }
+            .frame(minWidth: 540)
+        }
+        .frame(minWidth: 760, minHeight: 560)
+        .onAppear { editing = true }
+    }
+
+    private var main: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 6) {
                 Text("Your text").font(.headline)
@@ -43,8 +57,6 @@ struct WriteView: View {
             actions
         }
         .padding(16)
-        .frame(minWidth: 560, minHeight: 520)
-        .onAppear { editing = true }
     }
 
     private var editor: some View {
@@ -133,7 +145,7 @@ final class WriteWindow: NSObject, NSWindowDelegate {
     let window: NSWindow
 
     init(model: PanelModel, server: Supervisor) {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 640),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 700),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
         super.init()
         window.title = "prosemend"
@@ -143,7 +155,7 @@ final class WriteWindow: NSObject, NSWindowDelegate {
         window.isRestorable = false
         window.delegate = self
         window.center()
-        window.setFrameAutosaveName("write")
+        window.setFrameAutosaveName("main")
     }
 
     func show() {
@@ -154,5 +166,91 @@ final class WriteWindow: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+    }
+}
+
+/// HistoryView lists the requests of this run, newest first; choosing one
+/// shows its text and result again.
+struct HistoryView: View {
+    @ObservedObject var history: HistoryStore
+    let model: PanelModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("History").font(.headline)
+                Spacer()
+                Button("Clear") { history.clear() }
+                    .buttonStyle(.borderless)
+                    .disabled(history.entries.isEmpty)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            if history.entries.isEmpty {
+                Text("Requests from this window and from \(HotKey.fixKey.label) show here until you quit. They are not saved.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                Spacer()
+            } else {
+                List(history.entries, selection: $history.selected) { e in
+                    row(e).tag(e.id)
+                }
+                .listStyle(.sidebar)
+            }
+        }
+        .onChange(of: history.selected) { _, id in
+            if let id, let e = history.entries.first(where: { $0.id == id }) { model.load(e) }
+        }
+    }
+
+    private func row(_ e: HistoryEntry) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text("r\(e.id)").monospacedDigit().foregroundStyle(.secondary)
+                Text(Mode(rawValue: e.mode)?.title ?? e.mode).bold()
+                Spacer()
+                Text(e.date, format: .dateTime.hour().minute().second()).font(.caption).foregroundStyle(.secondary)
+            }
+            Text(e.snippet).font(.callout).lineLimit(2).foregroundStyle(.secondary)
+            Text(e.outcome).font(.caption)
+                .foregroundStyle(e.outcome == "error" ? Color.red : e.outcome == "kept" ? Color.orange : Color.secondary)
+        }
+        .padding(.vertical, 3)
+    }
+}
+
+/// LogView is the log at the bottom of the window: the server's lines and
+/// the app's. It can be folded away.
+struct LogView: View {
+    @ObservedObject var server: Supervisor
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Divider()
+            Button { server.logOpen.toggle() } label: {
+                Label("Log", systemImage: server.logOpen ? "chevron.down" : "chevron.right").font(.callout.bold())
+            }
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            if server.logOpen {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 1) {
+                            ForEach(Array(server.log.enumerated()), id: \.offset) { i, line in
+                                Text(line)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(line.contains("failed") || line.contains("stopped:") ? Color.red : Color.secondary)
+                                    .textSelection(.enabled)
+                                    .id(i)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12).padding(.bottom, 6)
+                    }
+                    .frame(height: 110)
+                    .onChange(of: server.log.count) { _, n in proxy.scrollTo(n - 1, anchor: .bottom) }
+                    .onAppear { proxy.scrollTo(server.log.count - 1, anchor: .bottom) }
+                }
+            }
+        }
     }
 }

@@ -58,7 +58,12 @@ final class PanelModel: ObservableObject {
     @Published var draft = ""
 
     let client: Client
-    init(client: Client) { self.client = client }
+    /// Where each request goes, shared by the panel and the window.
+    let history: HistoryStore
+    init(client: Client, history: HistoryStore) {
+        self.client = client
+        self.history = history
+    }
 
     var current: Correction? { results[mode] }
 
@@ -84,13 +89,30 @@ final class PanelModel: ObservableObject {
         guard results[m] == nil, !running.contains(m), !original.isEmpty else { return }
         running.insert(m)
         errors[m] = nil
+        let text = original
         Task {
             do {
-                results[m] = try await client.correct(mode: m.rawValue, text: original)
+                let r = try await client.correct(mode: m.rawValue, text: text)
+                history.add(mode: m.rawValue, original: text, result: r)
+                if original == text { results[m] = r }
             } catch {
-                errors[m] = error.localizedDescription
+                history.add(mode: m.rawValue, original: text, result: nil, error: error.localizedDescription)
+                if original == text { errors[m] = error.localizedDescription }
             }
-            running.remove(m)
+            // A new text cleared it already, and may be running m itself.
+            if original == text { running.remove(m) }
+        }
+    }
+
+    /// load shows a request from History again, with its text in the box.
+    func load(_ e: HistoryEntry) {
+        reset(e.original)
+        draft = e.original
+        mode = Mode(rawValue: e.mode) ?? .fix
+        if let r = e.result {
+            results[mode] = r
+        } else {
+            errors[mode] = e.error
         }
     }
 
