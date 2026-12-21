@@ -203,7 +203,7 @@ prosemend v0.0.5  ● ready  RAM 3.15 GB  gemma-3-4b-it-Q4_K_M.gguf   m models
   and `t` "more formal"; `g` and `t` replace each other, and a key again takes it back. A chosen one is lit with a
   `✓`, and the last line says `enter apply  esc cancel  friendlier → shorter`. The result goes through `friendly` or `formal`,
   then `shorten`, one request each, shown as `r4 ← r3`, as the models follow one direction at a time better than two
-  at once ([ADR 0017](docs/adr/0017-choose-a-style-then-send-it.md)); a spinner shows each step while it runs. A step
+  at once ([ADR 0017](docs/adr/0017-choose-a-style-then-send-it.md)); a spinner shows each step while it runs, and `esc` stops the steps after it. A step
   that already ran on the same text is used again, not sent: the models answer a text the same way every time. The
   warnings of a step compare it with your own text at the start, so a fact lost over several steps still shows. The
   heading shows where the result stands: its length in words, and its tone on a line from casual to formal (`○`

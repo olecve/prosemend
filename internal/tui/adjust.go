@@ -58,6 +58,7 @@ type styleRun struct {
 	steps []engine.Mode // the steps left; the first one is running
 	text  string        // the text the first step works on
 	sent  bool          // the first step was sent, rather than found
+	after string        // the newest request when it was sent: its answer comes after it
 	last  string        // the request of the last step done
 	total int
 }
@@ -91,7 +92,7 @@ func (m model) chooseStyle(id, key string) model {
 	case i < 0:
 		return m
 	case m.run != nil:
-		m.setNote(warnStyle, "wait for the style that is running")
+		m.setNote(warnStyle, "wait for the style that is running, or esc to stop it")
 		return m
 	case events[i].Running || resultText(events[i]) == "":
 		m.setNote(warnStyle, "no result to adjust yet")
@@ -148,14 +149,24 @@ func (m model) advance() model {
 	r := m.run
 	for r != nil && len(r.steps) > 0 {
 		mode := r.steps[0]
+		events := m.opt.State.Events()
+		// A sent step waits for its own request, not an older one that
+		// failed on the same text.
+		from := 0
+		if r.sent {
+			from = selectedIndex(events, r.after) + 1
+		}
 		j := -1
-		for k, e := range m.opt.State.Events() {
+		for k, e := range events[from:] {
 			if e.Mode == mode && e.Input == r.text && (e.Err == nil || r.sent) {
-				j = k
+				j = from + k
 			}
 		}
 		if j < 0 {
 			if !r.sent {
+				if len(events) > 0 {
+					r.after = events[len(events)-1].ID
+				}
 				m.opt.Backend.Try(mode, r.text)
 				r.sent = true
 			}

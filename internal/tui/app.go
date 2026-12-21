@@ -426,6 +426,11 @@ func (m model) dashboardKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "?":
 		m.help = true
 	case "esc":
+		if m.style == nil && m.run != nil {
+			// The request already sent still finishes, in History.
+			m.run = nil
+			m.setNote(warnStyle, "stopped the style")
+		}
 		m.style = nil
 	case "enter":
 		// A style chosen for another request stays chosen there, unsent.

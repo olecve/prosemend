@@ -370,7 +370,7 @@ func (m model) actionArea(events []server.Event, sel int) []string {
 		}
 	}
 	if m.run != nil && (sel < 0 || !events[sel].Running) { // a running one shows it in place of its result
-		return append(out, cut(rowLabel("")+warnStyle.Render(m.runProgress()), m.width))
+		return append(out, cut(rowLabel("")+warnStyle.Render(m.runProgress())+"   "+keyBar(0, "esc", "stop"), m.width))
 	}
 	// A chosen style takes the row of the keys for all, as enter applies it.
 	if m.style != nil && sel >= 0 && m.style.id == events[sel].ID {

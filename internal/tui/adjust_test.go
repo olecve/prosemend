@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -151,5 +152,25 @@ func TestEnterOnAnotherRequestOpensIt(t *testing.T) {
 	m = send(m, key("esc"), key("down"), key("enter"))
 	if strings.Join(f.tries, " ") != "shorten:the dog" {
 		t.Errorf("back on r2: tries %q", f.tries)
+	}
+}
+
+// A step sent again waits for its new request, not an older one that failed
+// on the same text; esc stops a style that waits.
+func TestStyleWaitsForItsOwnRequest(t *testing.T) {
+	f := &fakeBackend{quiet: true}
+	m := newTestModel(f, &Choice{Fake: true})
+	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Input: "teh cat", Output: "the cat"})
+	f.state.AddEvent(server.Event{ID: "r2", Mode: engine.ModeShorten, Input: "the cat", Err: errors.New("no engine is running")})
+	m = send(m, tickMsg(time.Now()), key("up"), key("s"), key("enter"), tickMsg(time.Now()))
+	if m.run == nil || strings.Contains(screenText(m), "the style stopped there") {
+		t.Fatalf("stopped on the old request:\n%s", screenText(m))
+	}
+	if s := screenText(m); !strings.Contains(s, "esc  stop") {
+		t.Errorf("no esc key:\n%s", s)
+	}
+	m = send(m, key("esc"))
+	if m.run != nil || !strings.Contains(screenText(m), "stopped the style") {
+		t.Errorf("esc: run %+v:\n%s", m.run, screenText(m))
 	}
 }

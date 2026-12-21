@@ -17,7 +17,7 @@ var helpKeys = [][2]string{
 	{"w", "why: the model explains each change, to learn from your mistakes"},
 	{"s", "style: shorter; press again to drop it"},
 	{"g  t", "style: friendlier or more formal"},
-	{"", "enter applies the chosen style, esc drops it"},
+	{"", "enter applies the chosen style, esc drops it or stops it"},
 	{"e", "put the original text back in the box, to send it again"},
 	{"x", "stop a download"},
 	{},
