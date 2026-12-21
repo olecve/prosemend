@@ -37,13 +37,13 @@ func (s style) steps() []engine.Mode {
 	return out
 }
 
-// String is the style in words: "friendlier, shorter".
+// String is the style as its steps, in order: "friendlier → shorter".
 func (s style) String() string {
 	var out []string
 	for _, mode := range s.steps() {
 		out = append(out, stepName[mode])
 	}
-	return strings.Join(out, ", ")
+	return strings.Join(out, " → ")
 }
 
 var stepName = map[engine.Mode]string{
@@ -190,13 +190,14 @@ func (m model) styleKeys(e server.Event) string {
 	if m.style != nil && m.style.id == e.ID {
 		st = *m.style
 	}
+	// A chosen one is lit as a whole, with a ✓; the others look like keys.
 	toggle := func(key, name string, on bool) string {
 		if on {
-			return cursorStyle.Render("[x] ") + keyStyle.Render(" "+key+" ") + " " + boldStyle.Render(name)
+			return chosenStyle.Render(" " + key + "  " + name + " ✓ ")
 		}
-		return dimStyle.Render("[ ] ") + keyStyle.Render(" "+key+" ") + " " + name
+		return keyStyle.Render(" "+key+" ") + " " + name + "   "
 	}
-	row := toggle("s", "shorter", st.shorter) + "   " + toggle("g", "friendlier", st.tone == -1) + "   " +
+	row := toggle("s", "shorter", st.shorter) + "  " + toggle("g", "friendlier", st.tone == -1) + "  " +
 		toggle("t", "more formal", st.tone == 1)
 	return row
 }

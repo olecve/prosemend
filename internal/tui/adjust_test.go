@@ -19,7 +19,7 @@ func TestStyleIsChosenThenSentInSteps(t *testing.T) {
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Input: "pls send teh file asap", Output: "pls send the file asap"})
 	m = send(m, tickMsg(time.Now()))
 	s := screenText(m)
-	for _, want := range []string{"[ ]  s  shorter", "[ ]  g  friendlier", "[ ]  t  more formal", "5 words", "casual ", " formal"} {
+	for _, want := range []string{"Adjust   s  shorter      g  friendlier      t  more formal", "5 words", "casual ", " formal"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q:\n%s", want, s)
 		}
@@ -28,7 +28,7 @@ func TestStyleIsChosenThenSentInSteps(t *testing.T) {
 	if len(f.tries) != 0 {
 		t.Fatalf("choosing sent %q", f.tries)
 	}
-	if s := screenText(m); !regexpMatch(`\[x\]  s  shorter .*\[ \]  g  friendlier .*\[x\]  t  more formal\n.* enter  apply   esc  cancel   2 steps: more formal, shorter`, s) || strings.Contains(s, "enter  open") {
+	if s := screenText(m); !regexpMatch(`s  shorter ✓ .* g  friendlier .* t  more formal ✓ *\n.* enter  apply   esc  cancel   more formal → shorter`, s) || strings.Contains(s, "enter  open") {
 		t.Errorf("no chosen style:\n%s", s)
 	}
 	m = send(m, key("esc"))

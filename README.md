@@ -199,9 +199,9 @@ prosemend v0.0.5  ● ready  RAM 3.15 GB  gemma-3-4b-it-Q4_K_M.gguf   m models
   changes itself, so the model explains only what really changed. It takes a few seconds. Small models are often right
   but not always: in a try with 8 texts, Gemma 3 4B and Llama 3.2 3B each got a line or two wrong, like a rule
   turned around. Check a rule that surprises you. For a refused `fix`, it explains the answer that was not used.
-- **Adjusting a result:** choose a style under the result, then apply it. `s` ticks "shorter", `g` "friendlier"
-  and `t` "more formal"; `g` and `t` replace each other, and a key again clears its box. Once one is ticked, the last
-  line says `enter apply  esc cancel  2 steps: friendlier, shorter`. The result goes through `friendly` or `formal`,
+- **Adjusting a result:** choose a style under the result, then apply it. `s` chooses "shorter", `g` "friendlier"
+  and `t` "more formal"; `g` and `t` replace each other, and a key again takes it back. A chosen one is lit with a
+  `✓`, and the last line says `enter apply  esc cancel  friendlier → shorter`. The result goes through `friendly` or `formal`,
   then `shorten`, one request each, shown as `r4 ← r3`, as the models follow one direction at a time better than two
   at once ([ADR 0017](docs/adr/0017-choose-a-style-then-send-it.md)); a spinner shows each step while it runs. A step
   that already ran on the same text is used again, not sent: the models answer a text the same way every time. The

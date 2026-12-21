@@ -356,8 +356,7 @@ func (m model) actionArea(events []server.Event, sel int) []string {
 	}
 	// A chosen style takes the row of the keys for all, as enter applies it.
 	if m.style != nil && sel >= 0 && m.style.id == events[sel].ID {
-		n := len(m.style.steps())
-		steps := fmt.Sprintf("   %d step%s: %s", n, map[bool]string{true: "s"}[n > 1], m.style)
+		steps := "   " + m.style.String() // one request each step
 		return append(out, cut(rowLabel("")+keyBar(0, "enter", "apply", "esc", "cancel")+dimStyle.Render(steps), m.width))
 	}
 	// The keys for all are quieter: they are always the same. m models is
