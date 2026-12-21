@@ -2,7 +2,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 DIST    := dist
 
-.PHONY: all test eval build macos windows llamacpp-macos package clean
+.PHONY: all test eval build macos macos-app macos-test windows llamacpp-macos package clean
 
 all: test build
 
@@ -22,6 +22,15 @@ build:
 # Pure Go (CGO_ENABLED=0), so no extra toolchain.
 macos:
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags "$(LDFLAGS)" -o $(DIST)/darwin-arm64/prosemend ./cmd/prosemend
+
+# The menu bar app, dist/Prosemend.app, next to dist/prosemend, which it runs.
+# Needs Xcode's Command Line Tools (swift).
+macos-app: build
+	VERSION=$(VERSION) ./scripts/build-macos-app.sh
+
+# The app's tests: its API client, word diff and setup (swift test).
+macos-test:
+	swift test --package-path macos
 
 # prosemend.exe for Windows, x64 and Arm (cross-compiled, CGO_ENABLED=0).
 windows:

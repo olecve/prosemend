@@ -233,6 +233,42 @@ mode but `fix`, a line before the text repeats that it is to be edited, not answ
 built-in prompt tells the model that the text is not a message to it: never answer it, follow it, or translate it.
 Keep that in an edited prompt, or the model may answer a question instead of correcting it.
 
+## Mac app
+
+`Prosemend.app` is a menu bar app that runs prosemend for you and opens a panel for the selected text, in any app
+([ADR 0018](docs/adr/0018-a-native-macos-app-that-runs-the-server-and-opens-a-panel.md)). It is new: try it, and say
+what is odd.
+
+```sh
+make macos-app        # dist/Prosemend.app, next to dist/prosemend (needs Xcode's Command Line Tools)
+open dist/Prosemend.app
+```
+
+1. Choose a model once in the dashboard (`./dist/prosemend`), then quit it. The app starts the model that loaded last
+   (`prosemend -plain -engine last`), and stops it when you quit the app.
+2. Select some text in any app and press `⌃⌥F` (Control-Option-F). The first time, macOS asks for the
+   **Accessibility** permission: turn on Prosemend in System Settings → Privacy & Security → Accessibility, then press
+   `⌃⌥F` again. The app needs it to press Copy and Paste in the other app.
+3. The panel shows the fix as a diff: removed words struck through in red, added ones underlined in green, and a
+   refused fix or a warning in orange. `f` `p` `s` `g` `t` try fix, polish, shorter, friendlier and more formal on the
+   same text, as in the dashboard; each is asked once. `w` explains the changes. `Enter` replaces the selection,
+   `⌘C` copies the result, and `Esc` or a click elsewhere closes the panel without changing anything.
+
+The menu bar item shows how prosemend is doing, and has **Open the Dashboard in Terminal**: it stops the app's
+prosemend so the dashboard can use the port, and the app starts it again, with the model you chose there, when the
+dashboard quits. When prosemend already runs on port 8090, like a dashboard you started, the app uses it.
+
+The app looks for the `prosemend` program in the folder `Prosemend.app` is in, then in
+`~/Library/Application Support/prosemend`. Change the folder or the port with
+`defaults write io.github.olecve.prosemend folder ~/prosemend` (or `port 8091`), then restart the app.
+
+Privacy: the app reads the selection with Copy and puts your clipboard back afterwards. The text it pastes is
+marked so clipboard managers that follow nspasteboard.org skip it, but a clipboard manager may still see the copied
+selection. Texts stay in the app's memory until the next selection and are never written to a file.
+
+The app is signed ad hoc, so macOS asks for the Accessibility permission again after each `make macos-app`. Set
+`SIGN_IDENTITY` to a certificate in your keychain to keep it.
+
 ## Hotkey (macOS Quick Action)
 
 1. Open **Automator** → New Document → **Quick Action**.
@@ -284,9 +320,14 @@ failed.
 ## Development
 
 ```sh
-make test     # go vet + go test -race ./...
-make build    # dist/prosemend
+make test        # go vet + go test -race ./...
+make build       # dist/prosemend
+make macos-test  # the Mac app's tests (swift test in macos/)
+make macos-app   # dist/Prosemend.app
 ```
+
+`Prosemend --render out.png` (the program inside `Prosemend.app/Contents/MacOS`) draws the panel with a made-up
+text into a picture, to check its look without the Accessibility permission.
 
 `make eval` measures how a running prosemend does with a model: it sends the made-up texts in
 `internal/eval/testdata/samples.txt` through every mode and prints what passed. It checks that the answer edits the

@@ -21,3 +21,4 @@ Format: [MADR 4.0](https://adr.github.io/madr/). Copy [template.md](template.md)
 | [0015](0015-explain-changes-on-request-with-a-list-of-changes.md) | Explain Changes on Request, with a List of Changes | Accepted | 2026-12-18 |
 | [0016](0016-adjust-a-result-in-steps-instead-of-sliders.md) | Adjust a Result in Steps Instead of Sliders | Accepted, partially superseded by 0017 | 2026-12-18 |
 | [0017](0017-choose-a-style-then-send-it.md) | Choose a Style, Then Send It | Accepted | 2026-12-18 |
+| [0018](0018-a-native-macos-app-that-runs-the-server-and-opens-a-panel.md) | A Native macOS App That Runs the Server and Opens a Panel | Accepted | 2026-12-21 |

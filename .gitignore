@@ -1,5 +1,6 @@
 # Build output
 /dist/
+/macos/.build/
 
 # llama.cpp checkout and build
 /third_party/
