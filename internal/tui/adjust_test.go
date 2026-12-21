@@ -120,3 +120,15 @@ func TestStyleThatChangesNothingSaysSo(t *testing.T) {
 		t.Errorf("tries %q, selected %s:\n%s", f.tries, m.selectedID, s)
 	}
 }
+
+// A fix that kept the original is styled from the original, not from the
+// answer it refused.
+func TestStyleOnAKeptOriginalUsesTheOriginal(t *testing.T) {
+	f := &fakeBackend{quiet: true}
+	m := newTestModel(f, &Choice{Fake: true})
+	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModeFix, Input: "we pay 1000", Output: "we pay 1000", Rejected: true, RejectedAnswer: "We pay 9000."})
+	m = send(m, tickMsg(time.Now()), key("t"), key("enter"))
+	if strings.Join(f.tries, " ") != "formal:we pay 1000" {
+		t.Errorf("tries = %q", f.tries)
+	}
+}

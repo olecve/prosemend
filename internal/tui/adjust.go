@@ -118,9 +118,10 @@ func (m model) chooseStyle(id, key string) model {
 }
 
 // resultText is the text a style works on: the result, or the text as it is
-// when nothing changed.
+// when nothing changed. For a fix that kept the original, it is the original:
+// the answer it refused may have changed a number or turned a word around.
 func resultText(e server.Event) string {
-	if t := corrected(e); t != "" {
+	if t := corrected(e); t != "" && !e.Rejected {
 		return t
 	}
 	return e.Output
