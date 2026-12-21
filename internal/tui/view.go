@@ -346,23 +346,24 @@ func (m model) actionArea(events []server.Event, sel int) []string {
 		if m.style == nil { // enter applies a chosen style
 			keys = append(keys, "enter", "full view")
 		}
-		out = append(out, keyBar(m.width, keys...))
+		out = append(out, rowLabel("Result")+keyBar(m.width-labelWidth, keys...))
 		if e.Err == nil {
-			out = append(out, cut(m.styleKeys(e), m.width))
+			out = append(out, cut(rowLabel("Adjust")+" "+m.styleKeys(e), m.width))
 		}
 	}
 	if m.run != nil && (sel < 0 || !events[sel].Running) { // a running one shows it in place of its result
-		return append(out, cut(warnStyle.Render(m.runProgress()), m.width))
+		return append(out, cut(rowLabel("")+warnStyle.Render(m.runProgress()), m.width))
 	}
 	// A chosen style takes the row of the keys for all, as enter applies it.
 	if m.style != nil && sel >= 0 && m.style.id == events[sel].ID {
 		n := len(m.style.steps())
 		steps := fmt.Sprintf("   %d step%s: %s", n, map[bool]string{true: "s"}[n > 1], m.style)
-		return append(out, cut(keyBar(0, "enter", "apply", "esc", "cancel")+dimStyle.Render(steps), m.width))
+		return append(out, cut(rowLabel("")+keyBar(0, "enter", "apply", "esc", "cancel")+dimStyle.Render(steps), m.width))
 	}
-	// m models is in the header, next to the model; v prompts in the help.
-	keys := []string{"f", "fix", "p", "polish", "ctrl+v", "paste"}
-	return append(out, keyBar(m.width, append(keys, "?", "help", "q", "quit")...))
+	// The keys for all are quieter: they are always the same. m models is
+	// in the header, next to the model; v prompts in the help.
+	keys := []string{"f", "fix", "p", "polish", "ctrl+v", "paste", "?", "help", "q", "quit"}
+	return append(out, rowLabel("New")+quietKeyBar(m.width-labelWidth, keys...))
 }
 
 // historyRows are the rows of History: "▸ r3   shorten  -9 +2  Hey, can…".
@@ -622,6 +623,14 @@ func measures(before, after string) string {
 		length = fmt.Sprintf("%d → %d words", wb, wa)
 	}
 	return dimStyle.Render(length+"  ·  casual ") + toneTrack(textdiff.Tone(before), textdiff.Tone(after)) + dimStyle.Render(" formal")
+}
+
+// labelWidth is the width of the names of the rows of keys.
+const labelWidth = 8
+
+// rowLabel is the name of a row of keys, like "Result", padded.
+func rowLabel(name string) string {
+	return dimStyle.Render(fmt.Sprintf(" %-*s", labelWidth-1, name))
 }
 
 // copyLabel puts the copy key next to a block's label, "Fixed   c  copy",

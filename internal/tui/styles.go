@@ -41,9 +41,19 @@ var (
 // (quit or back) and the "?" help, so no pair is cut in half and the way out
 // stays visible.
 func keyBar(width int, pairs ...string) string {
+	return styledKeyBar(width, func(k string) string { return keyStyle.Render(" "+k+" ") + " " }, func(s string) string { return s }, pairs...)
+}
+
+// quietKeyBar is a keyBar for keys that are always there: bold, not as
+// chips, so the keys for the result stand out.
+func quietKeyBar(width int, pairs ...string) string {
+	return styledKeyBar(width, func(k string) string { return " " + boldStyle.Render(k) + "  " }, func(s string) string { return dimStyle.Render(s) }, pairs...)
+}
+
+func styledKeyBar(width int, key, label func(string) string, pairs ...string) string {
 	var parts []string
 	for i := 0; i+1 < len(pairs); i += 2 {
-		parts = append(parts, keyStyle.Render(" "+pairs[i]+" ")+" "+pairs[i+1])
+		parts = append(parts, key(pairs[i])+label(pairs[i+1]))
 	}
 	line := strings.Join(parts, "  ")
 	for width > 0 && len(parts) > 1 && ansi.StringWidth(line) > width {

@@ -112,7 +112,7 @@ func TestStyleThatChangesNothingSaysSo(t *testing.T) {
 	f.state.AddEvent(server.Event{ID: "r1", Mode: engine.ModePolish, Input: "How is it going?", Output: "How is it going?"})
 	f.state.AddEvent(server.Event{ID: "r2", Mode: engine.ModeShorten, Input: "How is it going?", Output: "How is it going?"})
 	m = send(m, tickMsg(time.Now()), key("up"))
-	if s := screenText(m); !strings.Contains(s, "No changes") || strings.Contains(s, "Result") {
+	if s := screenText(m); !strings.Contains(s, "No changes") || regexpMatch(`│   Result`, s) {
 		t.Errorf("unchanged text shown twice:\n%s", s)
 	}
 	m = send(m, key("s"), key("enter"))

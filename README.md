@@ -148,9 +148,9 @@ prosemend v0.0.5  ● ready  RAM 3.15 GB  gemma-3-4b-it-Q4_K_M.gguf   m models
                          │     Hey, can you check the report? I think there are some numbers that…
                          │
                          │ ───────────────────────────────────────────────────────────────────────
-                         │  c  copy   w  why   e  edit original   enter  full view
-                         │ [ ]  s  shorter   [ ]  g  friendlier   [ ]  t  more formal
-                         │  f  fix   p  polish   ctrl+v  paste   ?  help   q  quit
+                         │  Result  c  copy   w  why   e  edit original   enter  full view
+                         │  Adjust   s  shorter   g  friendlier   t  more formal
+                         │  New     f  fix   p  polish   ctrl+v  paste   ?  help   q  quit
 ──────────────────────────────────────────────────────────────────────────────────────────────────
  Log 10:52:41  API listening on http://127.0.0.1:8123
      10:52:48  llama-server is ready
@@ -171,7 +171,8 @@ prosemend v0.0.5  ● ready  RAM 3.15 GB  gemma-3-4b-it-Q4_K_M.gguf   m models
   directly and give none. Like the texts, the reasoning is only shown, never logged. While the model works, a
   spinner is where the result will be. A long text is cut to fit; `enter` opens the selected request in full, with
   the generation speed in tokens per second, to scroll with `↑↓`, `pgup`/`pgdn` and `home`/`end`, and `esc` goes back.
-- **Keys:** at the bottom of the main view: those for the selected request, its style, then those for the whole app.
+- **Keys:** at the bottom of the main view, in named rows: `Result` (the selected request), `Adjust` (its style),
+  and `New` (the keys for the whole app, drawn quieter, as they are always the same).
   A note like "no changes to explain" or "cannot copy" shows as a colored bar above them, until the next key. `v` (prompts) is on the help screen.
 - **Log:** the last three lines of engine events and errors, fewer in a short window. How each request went is in
   History, so the log leaves that out; `-plain` prints all of it.
