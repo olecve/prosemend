@@ -158,7 +158,7 @@ prosemend v0.0.5  ● ready  RAM 3.15 GB  gemma-3-4b-it-Q4_K_M.gguf   m models
 
 - **Header:** the state (`● working` while the model works), where the model runs and the RAM `llama-server` uses,
   like `GPU 35/35 layers  RAM 2.61 GB`, from the line `llama-server` prints while loading, then the model, and `m`
-  to choose another. `CPU only` (in yellow) means it found no usable GPU and is slow; on Windows, update the GPU
+  to choose another. In a narrow window the version goes first, then the end of the model's name. `CPU only` (in yellow) means it found no usable GPU and is slow; on Windows, update the GPU
   driver. Some `llama-server` builds do not print that line; then only the RAM shows. When `llama-server` stops by
   itself, the header says so: `m`, then `enter`, starts it again. The API's address is on the help screen (`?`).
 - **History:** every request, from `f`/`p` or the Quick Action, with what changed: `-6 +7` words, `same`, `kept`

@@ -940,3 +940,18 @@ func TestPickerScrollsInAShortWindow(t *testing.T) {
 	}
 	check("bottom")
 }
+
+// A narrow header drops the version, then cuts the model's name, and keeps
+// the way to another model.
+func TestNarrowHeaderKeepsTheModelsKey(t *testing.T) {
+	f := &fakeBackend{}
+	m := newTestModel(f, &Choice{Fake: true})
+	f.state.SetStatus(Status{Engine: "llama-server (a-very-long-model-name-that-goes-on-and-on-Q4_K_M.gguf)", Ready: true})
+	for _, width := range []int{80, 60} {
+		m = send(m, tea.WindowSizeMsg{Width: width, Height: 24})
+		head := strings.Split(screenText(m), "\n")[0]
+		if !strings.HasSuffix(head, "m models") || strings.Contains(head, "test") || !strings.Contains(head, "a-very-long") {
+			t.Errorf("%d columns: %q", width, head)
+		}
+	}
+}

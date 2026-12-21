@@ -241,7 +241,7 @@ func (m model) dashboardView() string {
 	if st.Ready && slices.ContainsFunc(events, func(e server.Event) bool { return e.Running }) {
 		badge = warnStyle.Render("● working")
 	}
-	top := []string{cut(m.header()+"  "+badge+"  "+hardware(st)+engineName(st.Engine)+dimStyle.Render("   m models"), w)}
+	top := []string{m.headerLine(badge+"  "+hardware(st), engineName(st.Engine))}
 	if m.dl != nil {
 		// A download started in the picker keeps running here.
 		pct := ""
@@ -272,6 +272,24 @@ func (m model) dashboardView() string {
 		all = all[len(all)-m.height:] // a tiny window keeps the keys
 	}
 	return strings.Join(all, "\n")
+}
+
+// headerLine is the dashboard's first line: the name, the version, the
+// state and the model, with "m models" at the end. When it does not fit,
+// the version goes first, then the end of the model's name; "m models"
+// stays, as it is the way to another model.
+func (m model) headerLine(state, model string) string {
+	keys := dimStyle.Render("   ") + boldStyle.Render("m") + dimStyle.Render(" models")
+	line := m.header() + "  " + state + model
+	if m.width <= 0 || ansi.StringWidth(line+keys) <= m.width {
+		return line + keys
+	}
+	line = titleStyle.Render("prosemend") + "  " + state
+	room := m.width - ansi.StringWidth(line) - ansi.StringWidth(keys)
+	if room < 8 {
+		return cut(line+model, m.width)
+	}
+	return line + cut(model, room) + keys
 }
 
 // mainView is History beside the workspace on a wide screen, or a line for
