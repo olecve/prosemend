@@ -71,19 +71,21 @@ func TestDownloadPrintsProgressThenThePath(t *testing.T) {
 		if req.URL != model.URL || req.Dir != dir || req.FileName != model.File {
 			t.Errorf("request %+v", req)
 		}
+		progress(0, 10)
 		download.ReportStatus(ctx, "resuming")
-		progress(5, 10)
 		progress(6, 10) // too soon after the last one: not printed
 		progress(10, 10)
+		download.ReportStatus(ctx, "") // the resume worked
 		return filepath.Join(dir, model.File), nil
 	}
 	var out, errOut bytes.Buffer
 	if code := runDownload(context.Background(), []string{"-models-dir", dir, model.File}, &out, &errOut, fetch); code != 0 {
 		t.Fatalf("code %d: %s", code, errOut.String())
 	}
-	want := `{"status":"resuming"}
-{"done":5,"total":10}
+	want := `{"done":0,"total":10}
+{"status":"resuming"}
 {"done":10,"total":10}
+{"status":""}
 {"path":"` + filepath.Join(dir, model.File) + `"}
 `
 	if out.String() != want {
@@ -112,7 +114,7 @@ func TestDownloadStoppedOrFailed(t *testing.T) {
 		return "", ctx.Err()
 	}
 	var errOut bytes.Buffer
-	if code := runDownload(ctx, []string{tui.Catalog[0].File}, &bytes.Buffer{}, &errOut, stopped); code != 1 ||
+	if code := runDownload(ctx, []string{tui.Catalog[0].File}, &bytes.Buffer{}, &errOut, stopped); code != exitStopped ||
 		!strings.Contains(errOut.String(), "resumes") {
 		t.Fatalf("stopped: code %d, %s", code, errOut.String())
 	}

@@ -334,10 +334,12 @@ The Mac app lists and downloads models with two commands that print JSON (ADR 00
 
 ```sh
 prosemend models [-models-dir models]           # the catalog, then your own .gguf files; "last" is the model that loaded last
-prosemend download [-models-dir models] <file>  # a catalog model by its file name; JSON progress lines, then {"path": …}
+prosemend download [-models-dir models] <file>  # a catalog model by its file name: JSON lines, then {"path": …}
 ```
 
-`download` resumes a stopped download, as the dashboard does. `models` and `download` cannot be names of your own modes.
+`download` prints `{"done":…,"total":…}` (`total` is -1 when the server does not say) and `{"status":…}` while it
+resumes after a drop (`""` when that is over). Stopped with Ctrl-C, it exits with 130 and resumes from there next
+time, as the dashboard does. `models` and `download` cannot be names of your own modes.
 
 ## Development
 

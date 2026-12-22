@@ -103,14 +103,25 @@ func runModels(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// downloadLine is one line of "prosemend download": progress, a status
-// such as a resume after a drop, and last the saved file's path.
-type downloadLine struct {
-	Done   int64  `json:"done,omitempty"`
-	Total  int64  `json:"total,omitempty"`
-	Status string `json:"status,omitempty"`
-	Path   string `json:"path,omitempty"`
-}
+// The lines of "prosemend download", one JSON object each: progress
+// (total is -1 when the server does not say), a status such as a resume
+// after a drop ("" when it is over), and last the saved file's path.
+type (
+	progressLine struct {
+		Done  int64 `json:"done"`
+		Total int64 `json:"total"`
+	}
+	statusLine struct {
+		Status string `json:"status"`
+	}
+	pathLine struct {
+		Path string `json:"path"`
+	}
+)
+
+// exitStopped is the exit code of a stopped download, which resumes next
+// time, as a shell gives a program stopped with Ctrl-C.
+const exitStopped = 130
 
 // fetchFunc is download.Downloader's Fetch; tests replace it.
 type fetchFunc func(ctx context.Context, req download.Request, progress download.Progress) (string, error)
@@ -146,7 +157,7 @@ func runDownload(ctx context.Context, args []string, stdout, stderr io.Writer, f
 
 	var mu sync.Mutex
 	enc := json.NewEncoder(stdout)
-	write := func(l downloadLine) {
+	write := func(l any) {
 		mu.Lock()
 		defer mu.Unlock()
 		_ = enc.Encode(l)
@@ -155,19 +166,19 @@ func runDownload(ctx context.Context, args []string, stdout, stderr io.Writer, f
 	progress := func(done, total int64) {
 		if now := time.Now(); now.Sub(last) >= progressEvery || done == total {
 			last = now
-			write(downloadLine{Done: done, Total: total})
+			write(progressLine{Done: done, Total: total})
 		}
 	}
-	ctx = download.WithStatus(ctx, func(s string) { write(downloadLine{Status: s}) })
+	ctx = download.WithStatus(ctx, func(s string) { write(statusLine{Status: s}) })
 	path, err := fetch(ctx, download.Request{URL: model.URL, Dir: *dir, FileName: model.File}, progress)
 	switch {
 	case errors.Is(err, context.Canceled) || (err != nil && ctx.Err() != nil):
 		fmt.Fprintln(stderr, "prosemend: download stopped; it resumes from here next time")
-		return 1
+		return exitStopped
 	case err != nil:
 		fmt.Fprintln(stderr, "prosemend: download failed:", err)
 		return 1
 	}
-	write(downloadLine{Path: abs(path)})
+	write(pathLine{Path: abs(path)})
 	return 0
 }

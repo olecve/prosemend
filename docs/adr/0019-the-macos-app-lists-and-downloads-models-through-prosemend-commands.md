@@ -44,9 +44,10 @@ command is reachable only by programs on the Mac, not by a web page that sends r
   picker when there is no last model.
 * Good, because `prosemend download <file>` takes only a file name from the catalog, uses the dashboard's
   downloader, and prints its progress, its status (like a resume after a drop) and last the saved path as JSON lines.
-  Stopping it with SIGINT keeps the `.part` file, and the next run resumes.
+  Stopping it with SIGINT keeps the `.part` file, exits with 130, and the next run resumes.
 * Good, because the app then starts `prosemend -plain -engine llama -model <path>`. The server records the model when
-  it loads, so later launches start it with `-engine last`, as today.
+  it loads, in the same models folder, so later launches start it with `-engine last`, as today. The app runs all
+  three commands in the same folder for this.
 * Bad, because the names `models` and `download` cannot be modes: a prompt file for a mode with one of these names
   is not reachable as `prosemend <mode>`.
 * Bad, because to switch the model the app restarts the server, which takes a few seconds, as switching in the
