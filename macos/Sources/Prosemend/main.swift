@@ -63,13 +63,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             i.keyEquivalentModifierMask = mods
             return i
         }
+        func plain(_ i: NSMenuItem) -> NSMenuItem {
+            i.target = self
+            return i
+        }
         submenu("prosemend", [item("Close Window", "performClose:", "w"), item("Quit prosemend", "terminate:", "q")])
         submenu("Edit", [
             item("Undo", "undo:", "z"), item("Redo", "redo:", "z", [.command, .shift]), .separator(),
-            item("Cut", "cut:", "x"), item("Copy", "copy:", "c"), item("Paste", "paste:", "v"),
+            plain(item("Cut", "cutPlain:", "x")), plain(item("Copy", "copyPlain:", "c")), item("Paste", "paste:", "v"),
             item("Select All", "selectAll:", "a"),
         ])
         return main
+    }
+
+    /// Copy and Cut leave plain text on the clipboard: a result copied from
+    /// the window would otherwise keep its diff colors, strikethrough and
+    /// underline.
+    @objc func copyPlain(_ sender: Any?) { plainText(after: #selector(NSText.copy(_:)), sender) }
+    @objc func cutPlain(_ sender: Any?) { plainText(after: #selector(NSText.cut(_:)), sender) }
+
+    private func plainText(after action: Selector, _ sender: Any?) {
+        let count = NSPasteboard.general.changeCount
+        NSApp.sendAction(action, to: nil, from: sender)
+        if NSPasteboard.general.changeCount != count { makePlain() }
+    }
+
+    /// The clipboard as it was last made plain, or left as it was.
+    private var seen = NSPasteboard.general.changeCount
+    private var watch: Timer?
+
+    /// makePlain turns styled text on the clipboard into plain text. Only
+    /// while the app is in front: what other apps copy is theirs.
+    private func makePlain() {
+        let pb = NSPasteboard.general
+        defer { seen = pb.changeCount }
+        guard pb.changeCount != seen, pb.changeCount != Selection.written, let types = pb.types, let text = pb.string(forType: .string),
+              types.contains(.rtf) || types.contains(.html) || types.contains(.rtfd) else { return }
+        pb.clearContents()
+        pb.setString(text, forType: .string)
+    }
+
+    /// Copy from a right-click menu does not go through the Edit menu, so
+    /// the clipboard is watched while the app is in front, and once more as
+    /// it goes to the back.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        seen = NSPasteboard.general.changeCount
+        watch = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.makePlain() }
+        }
+    }
+
+    func applicationWillResignActive(_ notification: Notification) {
+        makePlain()
+        watch?.invalidate()
+        watch = nil
     }
 
     func applicationWillTerminate(_ notification: Notification) {

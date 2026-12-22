@@ -252,7 +252,8 @@ open dist/Prosemend.app
    words struck through in red, then **Fixed** (or Polished, Result) with the added ones underlined in green. The mode buttons, or `⌘1` to `⌘5`, try fix, polish, shorter, friendlier and more formal on
    the same text; each is asked once, until the text changes. **Copy Result** (`⌘⇧C`), **Why** (`⌘I`) and **Edit the
    Result** (`⌘E`, the result goes into the box) are below it. The window needs no permission. While it is open, the
-   app is in the Dock and in `⌘Tab`.
+   app is in the Dock and in `⌘Tab`. Whatever you copy from the window, with **Copy Result**, `⌘C` or a right click, is
+   plain text, without the diff's colors or lines.
 
    **History**, on the left, lists the requests of this run from the window and the panel, newest first: the mode,
    the time, the start of the text, and how it went (`2 changes`, `same`, `kept`, `error`). Choosing one shows its text

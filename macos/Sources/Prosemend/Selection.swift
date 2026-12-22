@@ -6,6 +6,10 @@ import ApplicationServices
 /// It needs the Accessibility permission to press the keys, and puts the
 /// clipboard back as it was.
 enum Selection {
+    /// The clipboard's change count after the app last wrote it itself: a
+    /// clipboard put back as it was must stay as it was.
+    nonisolated(unsafe) static var written = -1
+
     /// Whether the app may press keys in other apps; asks for it, once, in
     /// System Settings, when prompt is set.
     static func allowed(prompt: Bool) -> Bool {
@@ -58,6 +62,7 @@ enum Selection {
             item.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
         }
         pb.writeObjects([item])
+        written = pb.changeCount
     }
 
     /// press presses ⌘ and key in the front app.
@@ -104,5 +109,6 @@ private struct Snapshot {
             return item
         }
         if !objects.isEmpty { pb.writeObjects(objects) }
+        Selection.written = pb.changeCount
     }
 }
