@@ -330,6 +330,15 @@ failed.
 
 `prosemend <mode> [-url http://127.0.0.1:8090] [-timeout 60s]` corrects stdin.
 
+The Mac app lists and downloads models with two commands that print JSON (ADR 0019); they work in a terminal too:
+
+```sh
+prosemend models [-models-dir models]           # the catalog, then your own .gguf files; "last" is the model that loaded last
+prosemend download [-models-dir models] <file>  # a catalog model by its file name; JSON progress lines, then {"path": …}
+```
+
+`download` resumes a stopped download, as the dashboard does. `models` and `download` cannot be names of your own modes.
+
 ## Development
 
 ```sh

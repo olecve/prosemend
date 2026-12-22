@@ -37,6 +37,14 @@ func main() {
 			return
 		case arg == "help":
 			os.Args[1] = "-h"
+		case arg == "models":
+			os.Exit(runModels(os.Args[2:], os.Stdout, os.Stderr))
+		case arg == "download":
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+			d := &download.Downloader{Tokens: download.TokensFromEnv(), Magic: []byte("GGUF")}
+			code := runDownload(ctx, os.Args[2:], os.Stdout, os.Stderr, d.Fetch)
+			stop()
+			os.Exit(code)
 		case !strings.HasPrefix(arg, "-"):
 			// A mode. The running server knows the user's own ones.
 			os.Exit(runClient(arg, os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
