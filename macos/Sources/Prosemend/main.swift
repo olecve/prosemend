@@ -257,20 +257,44 @@ func render(to path: String) {
     - "dont" → "doesn't": "She" is one person, so it is "doesn't".
     """)
     model.note = "✓ Copied to clipboard"
-    let window = path.contains("window")
     model.draft = model.original
-    let view = Group {
-        if window {
-            WriteView(model: model, server: server).frame(width: 680, height: 640)
-        } else {
-            PanelView(model: model, server: server)
+    if path.contains("picker") {
+        let choice = ModelChoice()
+        choice.show(ModelList(dir: NSHomeDirectory() + "/prosemend/models", models: [
+            ModelEntry(name: "Gemma 4 E4B instruct", file: "a", size: 4_590_807_392,
+                       note: "suggested: Google's newest small model, many languages", page: "https://huggingface.co"),
+            ModelEntry(name: "Qwen3.5 4B", file: "b", size: 3_032_091_584,
+                       note: "best in a small-model grammar test; thinking is off (-think)", partial: true),
+            ModelEntry(name: "Gemma 3 1B instruct", file: "c", size: 806_058_240, note: "smallest and fastest, for a quick test"),
+            ModelEntry(name: "Llama-3.2-3B-Instruct-Q4_K_M", file: "d", path: "/m/d", size: 2_019_000_000, catalog: false),
+        ]))
+        if path.contains("download") {
+            choice.download = .init(file: "a", done: 1_234_000_000, total: 4_590_807_392)
         }
+        snapshot(ModelPicker(choice: choice, use: { _ in }, stop: {}, cancel: {}).frame(width: 600), to: path)
+    } else if path.contains("window") {
+        snapshot(WriteView(model: model, server: server).frame(width: 900, height: 640), to: path)
+    } else {
+        snapshot(PanelView(model: model, server: server), to: path)
     }
-    .padding(20).background(Color(white: 0.85))
-    let r = ImageRenderer(content: view)
-    r.scale = 2
-    guard let img = r.nsImage, let tiff = img.tiffRepresentation,
-          let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
+}
+
+/// snapshot draws view as AppKit does on screen, buttons and lists too,
+/// into a PNG at twice the size.
+@MainActor
+func snapshot(_ view: some View, to path: String) {
+    let host = NSHostingView(rootView: view)
+    host.frame.size = host.fittingSize
+    let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+    window.contentView = host
+    host.layoutSubtreeIfNeeded()
+    RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(host.bounds.width * 2),
+                               pixelsHigh: Int(host.bounds.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
+                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    rep.size = host.bounds.size
+    host.cacheDisplay(in: host.bounds, to: rep)
+    guard let png = rep.representation(using: .png, properties: [:]) else {
         print("cannot render")
         exit(1)
     }

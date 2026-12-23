@@ -13,6 +13,13 @@ public enum Setup {
     /// model that loaded last time, as chosen in the dashboard.
     public static func arguments(port: Int) -> [String] { ["-plain", "-engine", "last", "-port", String(port)] }
 
+    /// The arguments of the server with a model chosen in the app. The
+    /// server records it when it loads, so the next launch starts it with
+    /// arguments(port:).
+    public static func arguments(port: Int, model: String) -> [String] {
+        ["-plain", "-engine", "llama", "-model", model, "-port", String(port)]
+    }
+
     /// The folder with the prosemend program, its models and prompt files:
     /// the one set in the app's settings, else the folder the app is in (an
     /// unzipped package, or dist/ in the repo), else
