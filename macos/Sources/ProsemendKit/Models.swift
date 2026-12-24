@@ -44,6 +44,13 @@ public struct ModelList: Decodable, Equatable, Sendable {
         self.models = models
     }
 
+    /// name is the model's name for the server's engine, as the catalog has
+    /// it: the file without .gguf for the user's own.
+    public func name(engine: String) -> String {
+        let file = modelFile(engine: engine)
+        return models.first { $0.file == file }?.name ?? (file as NSString).deletingPathExtension
+    }
+
     public static func parse(_ data: Data) throws -> ModelList { try JSONDecoder().decode(ModelList.self, from: data) }
 
     /// The model to select first: the last one, else the first downloaded
@@ -64,6 +71,13 @@ public struct DownloadLine: Decodable, Equatable, Sendable {
     public static func parse(_ line: String) -> DownloadLine? {
         try? JSONDecoder().decode(DownloadLine.self, from: Data(line.utf8))
     }
+}
+
+/// modelFile is the model's file in the engine name /health gives:
+/// "llama-server (gemma.gguf)" → "gemma.gguf". Other names stay as they are.
+public func modelFile(engine: String) -> String {
+    guard engine.hasSuffix(")"), let open = engine.firstIndex(of: "(") else { return engine }
+    return String(engine[engine.index(after: open) ..< engine.index(before: engine.endIndex)])
 }
 
 /// size is bytes as people read them: "4.6 GB", "806 MB".

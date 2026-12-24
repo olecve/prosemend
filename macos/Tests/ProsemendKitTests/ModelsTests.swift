@@ -42,3 +42,11 @@ import Testing
     #expect(DownloadLine.parse(#"{"status":""}"#) == DownloadLine(status: ""))
     #expect(DownloadLine.parse(#"{"done":0,"total":-1}"#) == DownloadLine(done: 0, total: -1))
 }
+
+@Test func theRunningModelsName() {
+    let list = ModelList(dir: "/m", models: [ModelEntry(name: "Gemma 3 4B instruct", file: "gemma.gguf", size: 1)])
+    #expect(modelFile(engine: "llama-server (gemma.gguf)") == "gemma.gguf")
+    #expect(list.name(engine: "llama-server (gemma.gguf)") == "Gemma 3 4B instruct")
+    #expect(list.name(engine: "llama-server (mine.gguf)") == "mine")
+    #expect(list.name(engine: "fake") == "fake")
+}

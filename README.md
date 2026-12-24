@@ -245,8 +245,12 @@ make macos-app        # dist/Prosemend.app, next to dist/prosemend (needs Xcode'
 open dist/Prosemend.app
 ```
 
-1. Choose a model once in the dashboard (`./dist/prosemend`), then quit it. The app starts the model that loaded last
-   (`prosemend -plain -engine last`), and stops it when you quit the app.
+1. Open the app. The first time, it shows a model picker: the catalog and the `.gguf` files in the models folder,
+   downloaded ones marked. **Start** runs a downloaded model; **Download** fetches one first, with its progress, and a
+   stopped download goes on from there next time. After that, the app starts the model that loaded last
+   (`prosemend -plain -engine last`), and stops it when you quit the app. The window's header shows the running model;
+   **Change…** there, or **Change Model…** in the menu, opens the picker again. A model chosen in the dashboard works
+   the same.
 2. The window opens with the app, and again from **Open prosemend** in the menu bar or a click on the Dock icon.
    Paste or write a text and press `⌘↩`. The result shows below as in the dashboard: **Original** with the removed
    words struck through in red, then **Fixed** (or Polished, Result) with the added ones underlined in green. The mode buttons, or `⌘1` to `⌘5`, try fix, polish, shorter, friendlier and more formal on

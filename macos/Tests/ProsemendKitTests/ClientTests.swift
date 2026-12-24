@@ -96,6 +96,8 @@ private func stubbed(_ answer: Stub.Answer) -> Client {
     @Test func healthTellsReadyFromLoading() async {
         #expect(await stubbed(.init(status: 200, body: "ok")).health() == .ready)
         #expect(await stubbed(.init(status: 503, body: "loading")).health() == .notReady)
+        let s = await stubbed(.init(status: 200, body: #"{"status":"ok","engine":"g.gguf"}"#)).status()
+        #expect(s.health == .ready && s.engine == "g.gguf")
     }
 
     @Test func aTextNeverFollowsARedirect() async {

@@ -7,6 +7,7 @@ import SwiftUI
 struct WriteView: View {
     @ObservedObject var model: PanelModel
     @ObservedObject var server: Supervisor
+    @ObservedObject var choice: ModelChoice
     @FocusState private var editing: Bool
 
     private var blank: Bool { model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -16,7 +17,16 @@ struct WriteView: View {
             HistoryView(history: model.history, model: model)
                 .frame(minWidth: 200, idealWidth: 250, maxWidth: 380)
             VStack(spacing: 0) {
-                main
+                if choice.open {
+                    ScrollView {
+                        ModelPicker(choice: choice, use: server.use, stop: server.stopDownload, cancel: server.closePicker)
+                            .frame(maxWidth: 680)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .frame(maxHeight: .infinity)
+                } else {
+                    main
+                }
                 LogView(server: server)
             }
             .frame(minWidth: 540)
@@ -32,6 +42,14 @@ struct WriteView: View {
                 Spacer()
                 Circle().fill(server.isReady ? Color.green : Color.orange).frame(width: 7, height: 7)
                 Text(server.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let name = server.modelName {
+                    Text("· \(name)").font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Button("Change…") { server.changeModel() }
+                    .controlSize(.small)
+                    .disabled(!server.canChangeModel)
+                    .help(server.canChangeModel ? "Choose another model"
+                          : "The dashboard in Terminal runs the model: change it there, or quit the dashboard")
             }
             editor
             modes
@@ -149,7 +167,7 @@ final class WriteWindow: NSObject, NSWindowDelegate {
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
         super.init()
         window.title = "prosemend"
-        window.contentViewController = NSHostingController(rootView: WriteView(model: model, server: server))
+        window.contentViewController = NSHostingController(rootView: WriteView(model: model, server: server, choice: server.choice))
         window.isReleasedWhenClosed = false
         // Texts stay in memory: no window state is saved with them.
         window.isRestorable = false

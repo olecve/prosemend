@@ -89,12 +89,17 @@ public final class Client: Sendable {
         return try await post(path: "explain", body: ["text": text, "corrected": corrected], as: Answer.self).text
     }
 
-    public func health() async -> Health {
+    public func health() async -> Health { await status().health }
+
+    /// status is health and the server's engine: the model's file name, or
+    /// "fake". The engine is nil when nothing answers.
+    public func status() async -> (health: Health, engine: String?) {
         var req = URLRequest(url: base.appendingPathComponent("health"))
         req.timeoutInterval = 2
-        guard let (_, resp) = try? await session.data(for: req, delegate: NoRedirects()),
-              let http = resp as? HTTPURLResponse else { return .down }
-        return http.statusCode == 200 ? .ready : .notReady
+        guard let (data, resp) = try? await session.data(for: req, delegate: NoRedirects()),
+              let http = resp as? HTTPURLResponse else { return (.down, nil) }
+        let engine = (try? JSONDecoder().decode([String: String].self, from: data))?["engine"]
+        return (http.statusCode == 200 ? .ready : .notReady, engine)
     }
 
     private func post<T: Decodable>(path: String, body: [String: String], as: T.Type) async throws -> T {

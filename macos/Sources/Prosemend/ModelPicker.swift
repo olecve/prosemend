@@ -52,12 +52,10 @@ struct ModelPicker: View {
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             if let list = choice.list {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(list.models) { m in
-                            row(m)
-                            if m.id != list.models.last?.id { Divider().padding(.leading, 34) }
-                        }
+                VStack(spacing: 0) {
+                    ForEach(list.models) { m in
+                        row(m)
+                        if m.id != list.models.last?.id { Divider().padding(.leading, 34) }
                     }
                 }
                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))

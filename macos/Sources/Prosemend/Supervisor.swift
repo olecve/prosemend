@@ -13,6 +13,10 @@ final class Supervisor: ObservableObject {
         case ready
         /// A server we did not start answers: the dashboard in a terminal.
         case dashboard(ready: Bool)
+        /// No model has loaded yet: the picker shows in the window.
+        case needsModel
+        /// A model downloads, to start when it is done.
+        case downloading
         /// No folder with the prosemend program was found.
         case noProgram
         case failed(String)
@@ -25,6 +29,8 @@ final class Supervisor: ObservableObject {
     /// app's, like starting the server. The last 300.
     @Published private(set) var log: [String] = []
     @Published var logOpen = true
+    /// The running model's file name, from the server's health, or "fake".
+    @Published private(set) var engine: String?
     /// The "port" and "folder" settings: defaults write io.github.olecve.prosemend port 8091
     let port = Setup.port(setting: UserDefaults.standard.integer(forKey: "port"))
     lazy var client = Client(port: port)
@@ -36,6 +42,11 @@ final class Supervisor: ObservableObject {
     /// No server starts before this, so the dashboard can take the port.
     private var pauseUntil = Date.distantPast
     private var timer: Timer?
+    /// The models to choose from, and a download (ADR 0019).
+    let choice = ModelChoice()
+    private var downloader: Process?
+    private var downloadErrors: [String] = []
+    private var downloadedPath: String?
 
     var summary: String {
         switch state {
@@ -44,6 +55,8 @@ final class Supervisor: ObservableObject {
         case .ready: return "Ready"
         case .dashboard(true): return "Ready, through the dashboard in Terminal"
         case .dashboard(false): return "The dashboard in Terminal has no model running"
+        case .needsModel: return "Choose a model to start"
+        case .downloading: return "Downloading the model…"
         case .noProgram: return "prosemend not found: put Prosemend.app next to the prosemend program"
         case let .failed(why): return why
         }
@@ -54,6 +67,8 @@ final class Supervisor: ObservableObject {
     func start() {
         folder = Setup.folder(app: Bundle.main.bundleURL, setting: UserDefaults.standard.string(forKey: "folder"),
                               home: FileManager.default.homeDirectoryForCurrentUser)
+        // For the models' names, before the picker is ever open.
+        if folder != nil, let list = models() { choice.list = list }
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.check() }
         }
@@ -63,7 +78,8 @@ final class Supervisor: ObservableObject {
     /// check looks at the server every two seconds, and starts ours when
     /// none answers.
     func check() async {
-        let health = await client.health()
+        let (health, engine) = await client.status()
+        if self.engine != engine { self.engine = engine }
         if let p = process, p.isRunning {
             state = health == .ready ? .ready : .loading
             return
@@ -73,8 +89,10 @@ final class Supervisor: ObservableObject {
         case .notReady: state = .dashboard(ready: false)
         case .down:
             if Date() < pauseUntil { return }
-            if case .failed = state { return } // until Restart
-            launch()
+            switch state {
+            case .failed, .needsModel, .downloading: return // until Restart or a choice
+            default: launch()
+            }
         }
     }
 
@@ -85,14 +103,27 @@ final class Supervisor: ObservableObject {
         launch()
     }
 
-    private func launch() {
+    /// launch starts our server with model, or with the one that loaded last
+    /// time. With none, it shows the picker instead.
+    private func launch(model: String? = nil) {
         guard let folder else {
             state = .noProgram
             return
         }
+        if model == nil {
+            guard let list = models() else { return }
+            if list.last == nil {
+                choice.show(list)
+                choice.canCancel = false
+                choice.open = true
+                state = .needsModel
+                return
+            }
+        }
+        choice.open = false
         let p = Process()
         p.executableURL = folder.appendingPathComponent("prosemend")
-        p.arguments = Setup.arguments(port: port)
+        p.arguments = model.map { Setup.arguments(port: port, model: $0) } ?? Setup.arguments(port: port)
         p.currentDirectoryURL = folder
         let out = Pipe()
         p.standardOutput = out
@@ -107,7 +138,7 @@ final class Supervisor: ObservableObject {
         }
         stopping = false
         tail = []
-        note("starting prosemend -plain -engine last in \(folder.path)")
+        note("starting prosemend \((p.arguments ?? []).joined(separator: " ")) in \(folder.path)")
         do {
             try p.run()
             process = p
@@ -136,6 +167,159 @@ final class Supervisor: ObservableObject {
         // "prosemend: -engine last: no model has loaded yet …" says what to do.
         let last = tail.last { $0.hasPrefix("prosemend:") } ?? tail.last ?? "exit code \(code)"
         state = .failed("prosemend stopped: " + last.replacingOccurrences(of: "prosemend: ", with: ""))
+    }
+
+    /// models runs `prosemend models` in the folder the server runs in, so
+    /// both see the same models folder. It takes a few milliseconds.
+    private func models() -> ModelList? {
+        guard let folder else { return nil }
+        let p = Process()
+        p.executableURL = folder.appendingPathComponent("prosemend")
+        p.arguments = ["models"]
+        p.currentDirectoryURL = folder
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        do {
+            try p.run()
+            let data = out.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            return try ModelList.parse(data)
+        } catch {
+            state = .failed("Cannot list the models: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// modelName is the running model as people know it: its catalog name.
+    var modelName: String? {
+        guard let engine else { return nil }
+        return choice.list?.name(engine: engine) ?? (modelFile(engine: engine) as NSString).deletingPathExtension
+    }
+
+    /// Our server runs, or none does: the dashboard's model is changed there.
+    var canChangeModel: Bool {
+        if case .dashboard = state { return false }
+        return choice.download == nil
+    }
+
+    /// changeModel opens the picker, to start another model.
+    func changeModel() {
+        guard let list = models() else { return }
+        choice.error = nil
+        choice.show(list)
+        choice.canCancel = process?.isRunning == true
+        choice.open = true
+    }
+
+    func closePicker() {
+        choice.open = false
+    }
+
+    /// use starts m, after downloading it if it is not in the folder yet.
+    func use(_ m: ModelEntry) {
+        choice.error = nil
+        if let path = m.path {
+            stop()
+            pauseUntil = .distantPast
+            launch(model: path)
+        } else {
+            download(m)
+        }
+    }
+
+    private func download(_ m: ModelEntry) {
+        guard let folder, downloader == nil else { return }
+        let p = Process()
+        p.executableURL = folder.appendingPathComponent("prosemend")
+        p.arguments = ["download", m.file]
+        p.currentDirectoryURL = folder
+        let out = Pipe(), err = Pipe()
+        p.standardOutput = out
+        p.standardError = err
+        out.fileHandleForReading.readabilityHandler = { [weak self] h in
+            let chunk = h.availableData
+            Task { @MainActor in self?.downloadOutput(chunk) }
+        }
+        err.fileHandleForReading.readabilityHandler = { [weak self] h in
+            let lines = String(decoding: h.availableData, as: UTF8.self).split(separator: "\n").map(String.init)
+            Task { @MainActor in self?.downloadErrors += lines }
+        }
+        p.terminationHandler = { [weak self] proc in
+            let code = proc.terminationStatus
+            // Let the last lines of output arrive first.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(200))
+                self?.downloadEnded(code)
+            }
+        }
+        downloadErrors = []
+        downloadBuffer = ""
+        downloadedPath = nil
+        choice.download = .init(file: m.file, total: m.size)
+        note("downloading \(m.file)")
+        do {
+            try p.run()
+            downloader = p
+            if process?.isRunning != true { state = .downloading }
+        } catch {
+            choice.download = nil
+            choice.error = "Cannot run prosemend download: \(error.localizedDescription)"
+        }
+    }
+
+    /// Output of the download that is not a whole line yet.
+    private var downloadBuffer = ""
+
+    private func downloadOutput(_ chunk: Data) {
+        downloadBuffer += String(decoding: chunk, as: UTF8.self)
+        while let nl = downloadBuffer.firstIndex(of: "\n") {
+            let text = String(downloadBuffer[..<nl])
+            downloadBuffer = String(downloadBuffer[downloadBuffer.index(after: nl)...])
+            guard let line = DownloadLine.parse(text), var d = choice.download else { continue }
+            if let done = line.done { d.done = done }
+            if let total = line.total, total > 0 { d.total = total }
+            if let s = line.status { d.status = s.isEmpty ? nil : s }
+            if let path = line.path { downloadedPath = path }
+            choice.download = d
+        }
+    }
+
+    private func downloadEnded(_ code: Int32) {
+        downloader = nil
+        let file = choice.download?.file ?? "the model"
+        choice.download = nil
+        if code == 0, let path = downloadedPath {
+            note("downloaded \(file)")
+            stop()
+            pauseUntil = .distantPast
+            launch(model: path)
+            return
+        }
+        if code == 130 {
+            note("stopped the download of \(file)")
+        } else {
+            let why = downloadErrors.last?.replacingOccurrences(of: "prosemend: ", with: "") ?? "exit code \(code)"
+            note("download failed: \(why)")
+            choice.error = why.prefix(1).uppercased() + why.dropFirst()
+        }
+        if let list = models() { choice.show(list) }
+        if state == .downloading { state = .needsModel }
+    }
+
+    func stopDownload() {
+        downloader?.interrupt()
+    }
+
+    /// stopDownloadAndWait stops a download as the app quits, and waits a
+    /// little, so it saves where it stopped and resumes next time.
+    func stopDownloadAndWait() {
+        guard let p = downloader, p.isRunning else { return }
+        p.interrupt()
+        let deadline = Date().addingTimeInterval(3)
+        while p.isRunning, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
     }
 
     /// stop ends our server, if it runs, and waits for it, so llama-server

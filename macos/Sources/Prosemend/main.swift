@@ -120,6 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        server.stopDownloadAndWait()
         server.stop()
     }
 
@@ -135,6 +136,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let fix = NSMenuItem(title: "Fix Selected Text (\(HotKey.fixKey.label))", action: #selector(fixFromMenu), keyEquivalent: "")
         if hotKey == nil { fix.title = "Fix Selected Text (\(HotKey.fixKey.label) is taken by another app)" }
         menu.addItem(fix)
+        let change = NSMenuItem(title: "Change Model…", action: #selector(changeModel), keyEquivalent: "")
+        if !server.canChangeModel { change.action = nil }
+        menu.addItem(change)
         menu.addItem(NSMenuItem(title: "Open the Dashboard in Terminal", action: #selector(openDashboard), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Restart prosemend", action: #selector(restart), keyEquivalent: ""))
         menu.addItem(.separator())
@@ -153,6 +157,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     @objc func openWindow() { writer.show() }
+    @objc func changeModel() {
+        server.changeModel()
+        writer.show()
+    }
     @objc func openDashboard() { server.openDashboard() }
     @objc func restart() { server.restart() }
 
@@ -167,6 +175,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 + "Or paste the text in the window: Open prosemend, in the menu bar."
             model.askAccess = true
             showPanel()
+            return
+        }
+        // No model yet: the window, where the picker is.
+        if server.choice.open {
+            writer.show()
             return
         }
         guard let text = await Selection.read(), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -271,9 +284,15 @@ func render(to path: String) {
         if path.contains("download") {
             choice.download = .init(file: "a", done: 1_234_000_000, total: 4_590_807_392)
         }
-        snapshot(ModelPicker(choice: choice, use: { _ in }, stop: {}, cancel: {}).frame(width: 600), to: path)
+        if path.contains("window") {
+            server.choice.show(choice.list!)
+            server.choice.open = true
+            snapshot(WriteView(model: model, server: server, choice: server.choice).frame(width: 980, height: 700), to: path)
+        } else {
+            snapshot(ModelPicker(choice: choice, use: { _ in }, stop: {}, cancel: {}).frame(width: 600), to: path)
+        }
     } else if path.contains("window") {
-        snapshot(WriteView(model: model, server: server).frame(width: 900, height: 640), to: path)
+        snapshot(WriteView(model: model, server: server, choice: server.choice).frame(width: 900, height: 640), to: path)
     } else {
         snapshot(PanelView(model: model, server: server), to: path)
     }

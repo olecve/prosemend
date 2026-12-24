@@ -1,9 +1,10 @@
 ---
 id: TASK-5
 title: Choose a model in the macOS app on first run
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-22T18:31:44Z'
+updated_date: '2026-12-22T19:58:20Z'
 labels:
   - macos
 dependencies: []
