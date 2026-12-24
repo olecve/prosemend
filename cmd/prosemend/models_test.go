@@ -82,11 +82,12 @@ func TestDownloadPrintsProgressThenThePath(t *testing.T) {
 	if code := runDownload(context.Background(), []string{"-models-dir", dir, model.File}, &out, &errOut, fetch); code != 0 {
 		t.Fatalf("code %d: %s", code, errOut.String())
 	}
+	path, _ := json.Marshal(filepath.Join(dir, model.File)) // Windows paths have \ to escape
 	want := `{"done":0,"total":10}
 {"status":"resuming"}
 {"done":10,"total":10}
 {"status":""}
-{"path":"` + filepath.Join(dir, model.File) + `"}
+{"path":` + string(path) + `}
 `
 	if out.String() != want {
 		t.Fatalf("got\n%s\nwant\n%s", out.String(), want)
