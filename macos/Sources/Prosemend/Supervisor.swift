@@ -68,7 +68,7 @@ final class Supervisor: ObservableObject {
         folder = Setup.folder(app: Bundle.main.bundleURL, setting: UserDefaults.standard.string(forKey: "folder"),
                               home: FileManager.default.homeDirectoryForCurrentUser)
         // For the models' names, before the picker is ever open.
-        if folder != nil, let list = models() { choice.list = list }
+        if folder != nil, let list = models(quiet: true) { choice.list = list }
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.check() }
         }
@@ -85,8 +85,10 @@ final class Supervisor: ObservableObject {
             return
         }
         switch health {
-        case .ready: state = .dashboard(ready: true)
-        case .notReady: state = .dashboard(ready: false)
+        case .ready, .notReady:
+            state = .dashboard(ready: health == .ready)
+            // The dashboard runs a model now: nothing to choose here.
+            if choice.open, choice.download == nil { choice.open = false }
         case .down:
             if Date() < pauseUntil { return }
             switch state {
@@ -97,6 +99,7 @@ final class Supervisor: ObservableObject {
     }
 
     func restart() {
+        stopDownloadAndWait()
         stop()
         state = .starting
         pauseUntil = .distantPast
@@ -129,15 +132,18 @@ final class Supervisor: ObservableObject {
         p.standardOutput = out
         p.standardError = out
         out.fileHandleForReading.readabilityHandler = { [weak self] h in
-            let lines = String(decoding: h.availableData, as: UTF8.self).split(separator: "\n").map(String.init)
+            let data = h.availableData
+            if data.isEmpty { h.readabilityHandler = nil } // the end
+            let lines = String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
             Task { @MainActor in self?.keep(lines) }
         }
         p.terminationHandler = { [weak self] proc in
             let code = proc.terminationStatus
-            Task { @MainActor in self?.ended(code) }
+            Task { @MainActor in self?.ended(proc, code) }
         }
         stopping = false
         tail = []
+        chosen = model
         note("starting prosemend \((p.arguments ?? []).joined(separator: " ")) in \(folder.path)")
         do {
             try p.run()
@@ -151,7 +157,23 @@ final class Supervisor: ObservableObject {
     private func keep(_ lines: [String]) {
         tail = Array((tail + lines).suffix(20))
         log = Array((log + lines).suffix(300))
+        // A model chosen here that does not load leaves the server up with
+        // no engine, as "loading" for ever: stop it and choose again. The
+        // server logs "<file> did not load: <why>" (cmd/prosemend/bridge.go).
+        if let model = chosen, let line = lines.first(where: { $0.contains(" did not load: ") }) {
+            let file = (model as NSString).lastPathComponent
+            stop()
+            state = .needsModel
+            changeModel()
+            choice.canCancel = false
+            choice.error = "\(choice.list?.name(engine: file) ?? file) did not load: "
+                + (line.components(separatedBy: " did not load: ").last ?? "")
+        }
     }
+
+    /// The model chosen in the picker for the running server; nil when it
+    /// runs the one that loaded last.
+    private var chosen: String?
 
     /// note adds a line of the app's own to the log, with the time, as the
     /// server's lines have.
@@ -161,7 +183,9 @@ final class Supervisor: ObservableObject {
         log = Array((log + [f.string(from: Date()) + " " + text]).suffix(300))
     }
 
-    private func ended(_ code: Int32) {
+    private func ended(_ proc: Process, _ code: Int32) {
+        // A server stopped for a new one may end after the new one started.
+        guard proc === process else { return }
         process = nil
         if stopping { return }
         // "prosemend: -engine last: no model has loaded yet …" says what to do.
@@ -171,7 +195,7 @@ final class Supervisor: ObservableObject {
 
     /// models runs `prosemend models` in the folder the server runs in, so
     /// both see the same models folder. It takes a few milliseconds.
-    private func models() -> ModelList? {
+    private func models(quiet: Bool = false) -> ModelList? {
         guard let folder else { return nil }
         let p = Process()
         p.executableURL = folder.appendingPathComponent("prosemend")
@@ -186,7 +210,7 @@ final class Supervisor: ObservableObject {
             p.waitUntilExit()
             return try ModelList.parse(data)
         } catch {
-            state = .failed("Cannot list the models: \(error.localizedDescription)")
+            if !quiet { state = .failed("Cannot list the models: \(error.localizedDescription)") }
             return nil
         }
     }
@@ -218,6 +242,10 @@ final class Supervisor: ObservableObject {
 
     /// use starts m, after downloading it if it is not in the folder yet.
     func use(_ m: ModelEntry) {
+        if case .dashboard = state {
+            choice.open = false
+            return
+        }
         choice.error = nil
         if let path = m.path {
             stop()
@@ -239,10 +267,13 @@ final class Supervisor: ObservableObject {
         p.standardError = err
         out.fileHandleForReading.readabilityHandler = { [weak self] h in
             let chunk = h.availableData
+            if chunk.isEmpty { h.readabilityHandler = nil }
             Task { @MainActor in self?.downloadOutput(chunk) }
         }
         err.fileHandleForReading.readabilityHandler = { [weak self] h in
-            let lines = String(decoding: h.availableData, as: UTF8.self).split(separator: "\n").map(String.init)
+            let data = h.availableData
+            if data.isEmpty { h.readabilityHandler = nil }
+            let lines = String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
             Task { @MainActor in self?.downloadErrors += lines }
         }
         p.terminationHandler = { [weak self] proc in
@@ -291,6 +322,10 @@ final class Supervisor: ObservableObject {
         choice.download = nil
         if code == 0, let path = downloadedPath {
             note("downloaded \(file)")
+            if case .dashboard = state {
+                choice.open = false
+                return // the dashboard has the port; the model is in the folder for later
+            }
             stop()
             pauseUntil = .distantPast
             launch(model: path)
@@ -320,6 +355,7 @@ final class Supervisor: ObservableObject {
         while p.isRunning, Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
+        if p.isRunning { p.terminate() }
     }
 
     /// stop ends our server, if it runs, and waits for it, so llama-server

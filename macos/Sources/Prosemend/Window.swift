@@ -49,6 +49,7 @@ struct WriteView: View {
                     .controlSize(.small)
                     .disabled(!server.canChangeModel)
                     .help(server.canChangeModel ? "Choose another model"
+                          : server.choice.download != nil ? "A model is downloading"
                           : "The dashboard in Terminal runs the model: change it there, or quit the dashboard")
             }
             editor
